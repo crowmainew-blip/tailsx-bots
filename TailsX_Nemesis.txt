@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.39
+// @version      0.40
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1522,6 +1522,32 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
   setInterval(draw, 700); draw();
 
 
+})();
+(function __tnAlone() {
+  // ---------- เหลือคนเดียวในด่านบอส (คนอื่นออกห้องหมด) → ออกจากด่านเอง (เหมือนกด Quest → Quit Mission) ไม่งั้นมีฮีลตายไม่ลง ติดตลอดไป ----------
+  const T12 = window.__12t, T = window.__tn;
+  if (!T || !T12?.net) { setTimeout(__tnAlone, 1500); return; }
+  if (T.ALONE) return;
+  const G = () => T12.game;
+  const AL = T.ALONE = { on: true, wait: 180000, since: 0, misAt: 0, code: 0, quits: 0 };
+  const say = s => { try { T.api?.say?.(s); } catch (e) {} };
+  const others = () => { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); return arr.filter(a => a && a.kind === 'player' && a.id !== G()?.me?.id).length; };
+  const bossAlive = () => { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); return arr.some(a => a && a.kind !== 'player' && /Nemesis/i.test(a.type || a.name || '') && a.hp > 0); };
+  setInterval(() => {
+    try {
+      const pl = G()?.place;
+      if (!AL.on || pl?.kind !== 'mission' || !(pl.code > 100)) { AL.since = 0; AL.code = 0; return; }
+      if (AL.code !== pl.code) { AL.code = pl.code; AL.misAt = Date.now(); AL.since = 0; }
+      if (Date.now() - AL.misAt < 20000) return;                 // เพิ่งเข้าด่าน คนอื่นยังโหลดไม่เสร็จ
+      if (T.LOOT?.busy?.()) { AL.since = 0; return; }            // กำลังเก็บแร่ตอนจบ ห้ามออก
+      if (others() > 0 || !bossAlive()) { AL.since = 0; return; }
+      if (!AL.since) { AL.since = Date.now(); say('👤 เหลือเราคนเดียวในด่าน — ถ้า 3 นาทีแล้วยังไม่มีใครกลับมา จะออกจากด่าน'); return; }
+      if (Date.now() - AL.since < AL.wait) return;
+      AL.since = Date.now(); AL.quits++;
+      say('🚪 เหลือคนเดียวกับบอส → ออกจากด่าน (Quit Mission)');
+      T12.net.send({ t: 'town' });
+    } catch (e) {}
+  }, 10000);   // เช็คทุก 10 วิ (ไม่ต้องถี่)
 })();
 
 // ===== TailsX Nav v0.5 (เดินหาทาง/ข้ามแมพ/บิน/ซื้อยาด้วย Gil เท่านั้น) — ใช้ร่วมทุกบอท: window.__txNav.api =====
