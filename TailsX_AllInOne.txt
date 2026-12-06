@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX บอทรวม (All-in-One)
 // @namespace    tailsx-aio
-// @version      4.0
+// @version      4.02
 // @description  บอทรวมทุกอย่างในไฟล์เดียว: บอทรวม (ทุกด่าน/15/6) · ชาบู · เนเมซิส · เดินตาม(แกะ) + ระบบเดินข้ามแมพ — เลือกโหมดที่ป้าย 🤖 บนจอ (จำแยกตามไอดี)
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -22,13 +22,15 @@
   const setMode = (m, reload = true) => { if (!MODES[m]) return false; try { localStorage.setItem(KEY, m); } catch (e) {} if (reload) setTimeout(() => location.reload(), 300); return true; };
   const mode = getMode();
   window.__txMode = { mode, MODES, get: getMode, set: setMode };
-  // ป้ายเลือกโหมด (มุมบนซ้าย, ย่อเล็ก)
+  // ปุ่มเลือกโหมด: 🤖 เล็กๆ มุมล่างซ้าย (กดแล้วค่อยกางรายการ) — ไม่ทับหน้าต่างบอท
   try {
     const box = document.createElement('div'); box.id = 'tx-mode-pick';
-    box.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483646;font:12px sans-serif;background:rgba(20,20,30,.78);color:#fff;border-radius:8px;padding:2px 6px;display:flex;gap:4px;align-items:center;opacity:.55';
-    box.onmouseenter = () => box.style.opacity = '1'; box.onmouseleave = () => box.style.opacity = '.55';
-    const lb = document.createElement('span'); lb.textContent = '🤖'; const sel = document.createElement('select'); sel.style.cssText = 'font:12px sans-serif;background:#222;color:#fff;border:1px solid #555;border-radius:5px';
+    box.style.cssText = 'position:fixed;bottom:6px;left:6px;z-index:2147483646;font:12px sans-serif;background:rgba(20,20,30,.8);color:#fff;border-radius:8px;padding:2px 5px;display:flex;gap:4px;align-items:center;opacity:.45;cursor:pointer;user-select:none';
+    const lb = document.createElement('span'); lb.textContent = '🤖'; lb.title = 'เลือกโหมดบอท: ' + MODES[mode];
+    const sel = document.createElement('select'); sel.style.cssText = 'display:none;font:12px sans-serif;background:#222;color:#fff;border:1px solid #555;border-radius:5px';
     for (const [k, v] of Object.entries(MODES)) { const o = document.createElement('option'); o.value = k; o.textContent = v; if (k === mode) o.selected = true; sel.appendChild(o); }
+    const open = on => { sel.style.display = on ? '' : 'none'; box.style.opacity = on ? '1' : '.45'; };
+    lb.onclick = () => open(sel.style.display === 'none');
     sel.onchange = () => { lb.textContent = '⏳'; setMode(sel.value); };
     box.append(lb, sel);
     (document.body || document.documentElement).appendChild(box);
@@ -345,7 +347,7 @@
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = '3.27';
+  const VERSION = '4.02';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -2034,7 +2036,15 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         if (g?.char && runChar && C.charKey() !== runChar) { ctx.stop('เปลี่ยนตัวละคร บอทหยุด (กดเริ่มใหม่ถ้าจะใช้ตัวนี้)'); return; }
         if (g?.place?.ready === false) { C.say('รอโหลดฉาก'); return; }
         if (g?.place?.kind === 'mission') { C.say('อยู่ในด่าน — ออกมายืนที่กิลด์ก่อน'); return; }
-        if (!hasOwl()) { C.say('ไปยืนที่เมืองแสง (ที่มี Owl) ก่อน'); return; }
+        if (!hasOwl()) {
+          // ไม่อยู่เมืองแสง → เดินไปเอง (ระบบเดิน Nav: บิน/เดินข้ามแมพไป T51 ที่มี Owl Xinfu)
+          if (window.__txNav && !ctx.__nav) {
+            ctx.__nav = true; C.say('เดินไปเมืองแสง (Owl Xinfu)');
+            try { await C.closeAll(); await window.__txNav.api.goScene('T51_MainStreet'); } catch (e) { C.say('เดินไปเมืองแสงไม่สำเร็จ: ' + (e.message || e)); await sleep(3000); } finally { ctx.__nav = false; }
+            return;
+          }
+          C.say('ไปยืนที่เมืองแสง (ที่มี Owl) ก่อน'); return;
+        }
         // ลูปเหมือน RP: ของที่เก็บครบ 99 → ฝากคลัง · มีขยะ → ขายที่ Owl · มีกล่อง → เปิด · กล่องหมด → ซื้อ
         if (KEEP.some(id => bag().filter(b => b?.id === id && b.n < 99).length > 1) && Date.now() - sortAt > 5000) { sortAt = Date.now(); C.say('จัดกระเป๋า (รวมกองกุญแจ)'); send({ t: 'sort', where: 'bag' }); await sleep(1200); return; }
         if (!storeFull && bag().some(toStore) && C.boxCmds().includes('UseStorageBox')) {
@@ -2496,7 +2506,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = '3.32';
+  const VERSION = '4.02 ชาบู';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
