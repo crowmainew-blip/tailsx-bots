@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.08
+// @version      1.09
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.08';
+  const VERSION = 'อัตโนมัติ 1.09';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.08';
+  const VERSION = 'อัตโนมัติ 1.09';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -3368,6 +3368,173 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
           + `ล่าสุด: ${(st.last || []).map(w => w ? '✅' : '❌').join('') || '-'}`;
       },
       mini: () => ctx?.cfg.role === 'friend' ? 'ลูกน้อง' : 'หัวหน้า',
+    });
+  })();
+  // =====================================================================
+  //  โมดูล: พาเวล 2 ตัว (หัวหน้า: กลับกิลด์ → สร้างห้องตามเวลตัวเด็ก → เชิญ → ออโต้ → จบกด Guild · เด็ก: รับเชิญ → พร้อม → จบกด Guild)
+  //  เวลเด็ก 21–33 → 4/3 · 34–43 → 6/4 · 44+ → 8/2 (เช็คเวลเด็กจากในห้องทุกรอบ ถ้าด่านไม่ตรงยกเลิกห้องแล้วสร้างใหม่)
+  // =====================================================================
+  (function () {
+    const { G, sleep, $, vis, press } = C;
+    const byText = C.byText;
+    const norm = s => (s || '').toLowerCase().replace(/[’‘'`]/g, '').replace(/\s+/g, ' ').trim();
+    let ctx = null;
+    const REINVITE_MS = 45000, FIRST_INVITE_MS = 2500, COOLDOWN_RETRY_MS = 5000, GRACE_MS = 15000;
+    let lastInvite = 0, invited = 0, retryAt = 0, lastAutoPress = 0, cdSince = 0, createdAt = 0;
+    const inGuildScene = () => /^G3[01]_/.test(G()?.place?.map?.meta?.scene || '');
+    const codeFor = lv => { const c = ctx.cfg; lv = +lv || 0; return lv >= (+c.lv82 || 44) ? 802 : lv >= (+c.lv64 || 34) ? 604 : 403; };
+    const label = code => ({ 403: '4/3', 604: '6/4', 802: '8/2' }[code] || String(code));
+    const kids = () => (G()?.room?.players || []).filter(p => p.slot !== 0 && p.team >= 0);
+    // เวลเด็กที่ต่ำสุดในห้อง (ถ้ามีหลายตัว เอาตัวต่ำสุดเป็นหลัก กันเลือกด่านเกินเวล)
+    const kidLvInRoom = () => { const ks = kids().filter(p => p.lv > 0); return ks.length ? Math.min(...ks.map(p => +p.lv)) : 0; };
+
+    async function inviteAll() {
+      const btn = $('[data-testid=room-invite]');
+      if (!btn) return C.say('ไม่เจอปุ่มชวนเพื่อน');
+      press(btn);
+      const list = await C.waitFor(() => { const l = document.querySelector('[data-testid=ri-list]'); return l && (l.querySelector('[data-testid=ri-pick]') || l.querySelector('.trc-empty') && !/โหลด|Loading/.test(l.innerText)) ? l : null; }, 4000);
+      let picked = 0;
+      const want = String(ctx.cfg.kid || '').trim().toLowerCase();
+      if (list) {
+        await sleep(200);
+        for (const lab of list.querySelectorAll('[data-testid=ri-pick]')) {
+          const cb = lab.querySelector('input[type=checkbox]'); if (!cb || cb.disabled || cb.checked) continue;
+          if (want && !(lab.innerText || '').toLowerCase().includes(want)) continue;   // ตั้งชื่อเด็กไว้ → ชวนเฉพาะตัวนั้น
+          cb.click(); picked++;
+        }
+        if (picked) { press($('[data-testid=ri-send]')); await C.waitFor(() => document.querySelector('[data-testid=ri-result]'), 4000); }
+      }
+      const result = document.querySelector('[data-testid=ri-result]')?.innerText || '';
+      const toast = [...document.querySelectorAll('.toast, [class*=toast], [class*=notice], [role=alert], [role=status]')].map(e => e.innerText).join(' ');
+      const tooSoon = /เพิ่ง|พึ่ง|กรุณารอ|รอสักครู่|รอก่อน|too soon|recently|wait/i.test(result + ' ' + toast);
+      await sleep(300);
+      press($('[data-testid=ri-cancel]') || byText(['ปิด', 'Close']));
+      if (tooSoon) { retryAt = Date.now() + COOLDOWN_RETRY_MS; C.say('เกมให้รอก่อนชวนใหม่ → ลองอีกใน 5 วิ'); return 0; }
+      retryAt = 0;
+      if (picked) invited = Math.max(invited, picked + kids().length);
+      C.say(picked ? `ชวนตัวเด็ก ${picked} ตัว${result ? ' — ' + result : ''}` : (want ? `ไม่เจอ ${ctx.cfg.kid} ในรายชื่อเพื่อนออนไลน์` : 'ยังไม่มีเพื่อนออนไลน์ให้ชวน'));
+      return picked;
+    }
+    async function cancelRoom(why) {
+      C.say(why + ' → ยกเลิกห้อง สร้างใหม่');
+      const b = byText(['ยกเลิก', 'Cancel']); if (b) press(b); else C.send({ t: 'mLeave' });
+      await C.waitFor(() => !G()?.room, 5000); await sleep(800);
+    }
+    async function createRoom() {
+      if (!inGuildScene()) {
+        if (window.__txNav) { C.say('ไม่ได้อยู่กิลด์ → เดินกลับกิลด์'); try { await C.closeAll(); await window.__txNav.api.goGuild(); } catch (e) { C.say('เดินกลับกิลด์ไม่สำเร็จ: ' + (e.message || e)); await sleep(3000); } return; }
+        return C.say('ต้องอยู่ที่กิลด์ (กดกลับกิลด์ก่อน)');
+      }
+      const code = codeFor(ctx.cfg.kidLv);
+      const m = G()?.world?.missions?.[code] || {};
+      const names = [m.name, m.name_en].filter(Boolean).map(norm);
+      C.say(`เด็กเวล ${ctx.cfg.kidLv || '?'} → สร้างห้อง ${label(code)} (${m.name_en || m.name || code})`);
+      await C.closeAll();
+      if (!(await C.talk('RedPanda', C.boardOpen))) { C.say('กระดานภารกิจไม่ขึ้น ลองใหม่'); return; }
+      await sleep(600);
+      const findRow = () => [...document.querySelectorAll('button.mrow')].find(b => vis(b) && names.some(n => norm(b.innerText).includes(n)));
+      let row = findRow();
+      if (!row) {
+        const ch = String(Math.floor(code / 100));
+        const tab = [...document.querySelectorAll('.mission-ui button.captioned')].find(b => vis(b) && b.getAttribute('aria-label') === ch);
+        if (tab) { press(tab); await sleep(700); row = await C.waitFor(findRow, 3000); }
+      }
+      if (!row) return C.say(`ไม่เจอด่าน ${label(code)} ในกระดาน (หัวหน้าปลดล็อกหรือยัง?)`);
+      if (!row.classList.contains('selected')) { press(row); await sleep(500); }
+      for (let t = 1; t <= 4 && C.alive(); t++) {
+        const create = await C.waitFor(() => byText(['สร้าง', 'Create']), 4000);
+        if (!create) return C.say('ไม่เจอปุ่มสร้างห้อง');
+        press(create); C.say(`สร้างห้อง ${label(code)}` + (t > 1 ? ` (ครั้งที่ ${t})` : ''));
+        if (await C.waitFor(() => G()?.room?.state === 'open', 2500)) { lastInvite = 0; invited = 0; retryAt = 0; cdSince = 0; createdAt = Date.now(); ctx.st.mission = code; ctx.save(); return; }
+      }
+    }
+    async function roomStep() {
+      const room = G().room;
+      if (room.state !== 'open') return C.say('นับถอยหลังเข้าด่าน…');
+      const ks = kids(), ready = ks.filter(p => p.ready).length;
+      // เช็คเวลเด็กทุกครั้งที่อยู่ในห้อง → ด่านต้องตรงเวล
+      const lv = kidLvInRoom();
+      if (lv) {
+        if (+ctx.cfg.kidLv !== lv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); }
+        const want = codeFor(lv), cur = +room.mission || ctx.st.mission;
+        if (cur && want !== cur) return cancelRoom(`เด็กเวล ${lv} ต้องไป ${label(want)} แต่ห้องนี้ ${label(cur)}`);
+      }
+      const allReady = ks.length > 0 && ready === ks.length;
+      const sinceInvite = Date.now() - lastInvite;
+      if (allReady && lv && (ks.length >= invited || sinceInvite > GRACE_MS)) {
+        const st = byText(['เริ่ม', 'Start']);
+        if (st) { press(st); C.say(`เด็กเวล ${lv} READY → Start ${label(codeFor(lv))}`); await sleep(2000); } else C.say('หาปุ่ม Start ไม่เจอ');
+        return;
+      }
+      const due = retryAt ? Date.now() >= retryAt : (invited === 0 ? Date.now() - createdAt > FIRST_INVITE_MS : sinceInvite > REINVITE_MS);
+      if (ks.length < Math.max(invited, 1) && due) { lastInvite = Date.now(); await inviteAll(); return; }
+      C.say(`รอตัวเด็ก: ในห้อง ${ks.length}${invited ? '/' + invited : ''} · READY ${ready}` + (lv ? ` · เวล ${lv}` : ''));
+    }
+    async function endOrAuto(isLeader) {
+      const skip = $('button.talk-skip');
+      if (skip && !skip.classList.contains('voted')) { press(skip); C.say('กดข้ามบทพูด'); return; }
+      if (skip) return;
+      // จบด่าน → กด Guild (กลับกิลด์) ไม่ใช่กลับแคมป์ เพราะแต่ละด่านคนละแคมป์
+      if ([...document.querySelectorAll('.cg-ret')].some(e => e.isConnected)) { C.say('จบด่าน → กดกลับกิลด์'); await C.pressGuild(); return; }
+      if (C.fixPause()) return;
+      if (isLeader) {
+        // จดเวลเด็กระหว่างด่าน (เวลอัปในด่าน) จากตัวละครในฉาก
+        try { const want = String(ctx.cfg.kid || '').trim().toLowerCase(); if (want) { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); const lv = +(k?.level ?? k?.lv ?? 0); if (lv && lv !== +ctx.cfg.kidLv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); } } } catch (e) {}
+        const auto = $('.ap-auto');
+        if (auto && !auto.classList.contains('on') && Date.now() - lastAutoPress > 3000) { lastAutoPress = Date.now(); press(auto); C.say('เปิดออโต้ในเกม'); return; }
+        return C.say(`ออโต้กำลังสู้ ${label(ctx.st.mission)} รอจบด่าน…`);
+      }
+      C.say('อยู่ในด่าน รอจบ…');
+    }
+    async function leaderStep() {
+      const g = G(), pl = g?.place;
+      if (!g || !pl) return C.say('รอเกมโหลด…');
+      if (pl.kind === 'mission') return endOrAuto(true);
+      const r = g.room;
+      if (r && r.state !== 'open') { cdSince ||= Date.now(); } else cdSince = 0;
+      if (r && (r.state === 'open' || Date.now() - cdSince < 20000)) return roomStep();
+      return createRoom();
+    }
+    async function kidStep() {
+      const g = G(), pl = g?.place;
+      if (!g || !pl) return C.say('รอเกมโหลด…');
+      if (pl.kind === 'mission') return endOrAuto(false);
+      const leader = String(ctx.cfg.leader || '').trim().toLowerCase();
+      const acc = $('[data-testid=ri-accept]');
+      if (acc) {
+        const txt = (acc.closest('.ri-popup')?.innerText || '').toLowerCase();
+        if (!leader || txt.includes(leader)) { press(acc); C.say('รับคำเชิญ'); await sleep(1500); return; }
+      }
+      const rb = byText(['พร้อม', 'Ready', 'READY!']) || [...document.querySelectorAll('.seat-badge, [class*=seat-badg]')].find(b => vis(b) && b.tagName === 'BUTTON');
+      if (rb) { press(rb); C.say('กดพร้อม'); await sleep(1500); return; }
+      const room = g.room;
+      if (room && room.state === 'open') return C.say('พร้อมแล้ว รอหัวหน้ากดเริ่ม');
+      if (room) return C.say('ห้องกำลังนับถอยหลัง…');
+      C.say(`รอคำเชิญจากหัวหน้า… (เวล ${g.char?.level ?? '?'})`);
+    }
+    // สถิติ
+    let inMis = false;
+    setInterval(() => { try { const g = G(); if (!g?.place || !ctx) return; const m = g.place.kind === 'mission'; if (m && !inMis && C.isCur('pwl')) { ctx.st.runs++; ctx.save(); } inMis = m; } catch (e) {} }, 1000);
+    C.onMissionEnd(e => { if (e?.quiet || !ctx || !C.isCur('pwl')) return; if (e.ok) ctx.st.wins++; else ctx.st.losses++; ctx.save(); });
+
+    MODS.push({
+      id: 'pwl', tab: 'พาเวล', title: 'พาเวล 2 ตัว (4/3 → 6/4 → 8/2 ตามเวลเด็ก)',
+      roles: [['leader', 'หัวหน้า (สร้างห้อง+เชิญ+ออโต้)'], ['friend', 'ตัวเด็ก (รับเชิญ+พร้อม)']],
+      def: { role: 'leader', kid: '', leader: '', kidLv: 21, lv64: 34, lv82: 44, resume: 3 },
+      blank: () => ({ runs: 0, wins: 0, losses: 0, mission: 0 }),
+      settings: c => c.role === 'friend'
+        ? `<label>รับเชิญเฉพาะหัวหน้าชื่อ <input data-c="leader" placeholder="ว่าง = รับทุกคน" style="width:110px"></label><div style="color:#9ab;font-size:11px">จบด่านกดกลับกิลด์เอง</div>`
+        : `<label>ชื่อตัวเด็ก <input data-c="kid" placeholder="ว่าง = ชวนทุกคน" style="width:110px"></label><br><label>เวลเด็กล่าสุด <input data-c="kidLv" type="number" style="width:46px"></label> <span style="color:#9ab;font-size:11px">(อัปเดตเองจากในห้อง)</span><br><label>เวล <input data-c="lv64" type="number" style="width:40px"> ขึ้นไป → 6/4</label> · <label>เวล <input data-c="lv82" type="number" style="width:40px"> ขึ้นไป → 8/2</label><div style="color:#9ab;font-size:11px">ต่ำกว่านั้น → 4/3 · ทุกรอบกลับกิลด์แล้วคีใหม่</div>`,
+      attach(c) { if (!ctx) ctx = c; const v = +C.ls('pwl.kidLv'); if (v && !(+c.cfg.kidLv > v)) c.cfg.kidLv = v; },
+      start(c) { ctx = c; const v = +C.ls('pwl.kidLv'); if (v) c.cfg.kidLv = Math.max(+c.cfg.kidLv || 0, v); lastInvite = 0; invited = 0; retryAt = 0; cdSince = 0; return null; },
+      step: () => ctx.cfg.role === 'friend' ? kidStep() : leaderStep(),
+      info(c) {
+        const st = c.st;
+        return c.cfg.role === 'friend'
+          ? `เวลตัวนี้: ${G()?.char?.level ?? '?'} · รอบ ${st.runs} · ชนะ/แพ้ ${st.wins}/${st.losses}`
+          : `เวลเด็ก: ${c.cfg.kidLv || '?'} → ด่าน ${label(codeFor(c.cfg.kidLv))}<br>รอบ ${st.runs} · ชนะ/แพ้ ${st.wins}/${st.losses} · ${C.perH(st.runs, c.ms())} รอบ/ชม.`;
+      },
+      mini: () => ctx?.cfg.role === 'friend' ? 'เด็ก' : 'พาเวล ' + label(codeFor(ctx?.cfg.kidLv)),
     });
   })();
   // =====================================================================
