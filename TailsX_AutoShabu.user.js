@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.09
+// @version      1.10
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.09';
+  const VERSION = 'อัตโนมัติ 1.10';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.09';
+  const VERSION = 'อัตโนมัติ 1.10';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -3411,7 +3411,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       press($('[data-testid=ri-cancel]') || byText(['ปิด', 'Close']));
       if (tooSoon) { retryAt = Date.now() + COOLDOWN_RETRY_MS; C.say('เกมให้รอก่อนชวนใหม่ → ลองอีกใน 5 วิ'); return 0; }
       retryAt = 0;
-      if (picked) invited = Math.max(invited, picked + kids().length);
+      if (picked) invited = Math.max(invited, picked);
       C.say(picked ? `ชวนตัวเด็ก ${picked} ตัว${result ? ' — ' + result : ''}` : (want ? `ไม่เจอ ${ctx.cfg.kid} ในรายชื่อเพื่อนออนไลน์` : 'ยังไม่มีเพื่อนออนไลน์ให้ชวน'));
       return picked;
     }
@@ -3515,7 +3515,18 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // สถิติ
     let inMis = false;
     setInterval(() => { try { const g = G(); if (!g?.place || !ctx) return; const m = g.place.kind === 'mission'; if (m && !inMis && C.isCur('pwl')) { ctx.st.runs++; ctx.save(); } inMis = m; } catch (e) {} }, 1000);
-    C.onMissionEnd(e => { if (e?.quiet || !ctx || !C.isCur('pwl')) return; if (e.ok) ctx.st.wins++; else ctx.st.losses++; ctx.save(); });
+    let endAt = 0, lastRet = 0;
+    C.onMissionEnd(e => { if (e?.quiet || !ctx || !C.isCur('pwl')) return; endAt = Date.now(); if (e.ok) ctx.st.wins++; else ctx.st.losses++; ctx.save(); });
+    // จบด่าน → กลับกิลด์ทันที (กดปุ่ม Guild + ส่งคำสั่งกลับกิลด์ซ้ำ) ไม่ปล่อยให้เกมพากลับแคมป์
+    setInterval(() => {
+      try {
+        if (!endAt) return;
+        if (G()?.place?.kind !== 'mission' || Date.now() - endAt > 60000 || !C.isCur('pwl')) { endAt = 0; return; }
+        const b = [...document.querySelectorAll('.cg-ret')].find(e => e.dataset.testid !== 'cg-camp' && e.isConnected);
+        if (b) b.click();
+        if (Date.now() - endAt > 1500 && Date.now() - lastRet > 2000) { lastRet = Date.now(); C.send({ t: 'missionReturn', to: 'guild' }); }
+      } catch (e) {}
+    }, 500);
 
     MODS.push({
       id: 'pwl', tab: 'พาเวล', title: 'พาเวล 2 ตัว (4/3 → 6/4 → 8/2 ตามเวลเด็ก)',
