@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.40
+// @version      0.41
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1740,11 +1740,11 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
   const inGuild = () => !!(G().char?.guild || G().char?.gid || window.__txGuildId);
   const guildScene = () => inGuild() ? 'G31_GuildPlain' : 'G30_NoGuild';
   async function metaOf(sc) { NV.metas = NV.metas || {}; if (NV.metas[sc]) return NV.metas[sc]; const m = G().world.maps[sc]; return (NV.metas[sc] = await (await fetch('/assets/' + m.meta)).json()); }
-  async function edges(sc) {
+  async function edges(sc, useLearn = true) {
     const m = await metaOf(base(sc)); const out = [];
     for (const it of m.interactables || []) if (it.script === 'ExitZone' && it.active !== false) {
       const sign = it.fields?.sign?.name, k = base(sc) + '|' + sign;
-      let to = LEARN[k] || FIX[k] || SIGN[sign]; if (!to) continue; if (to === 'GUILD') to = guildScene();
+      let to = (useLearn && LEARN[k]) || FIX[k] || SIGN[sign]; if (!to) continue; if (to === 'GUILD') to = guildScene();
       out.push({ to, sign, box: it.bounds, label: 'ประตู ' + sign });
     }
     return out;
@@ -1774,10 +1774,19 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     const sc0 = scene(); T12.net.send({ t: 'mInput', kind: 'transport', i: opt.i });
     await waitScene(sc0, 25000);
   }
-  async function route(from, to) {
+  async function bfs(from, to, useLearn) {
     const q = [[base(from), []]], seen = new Set([base(from)]);
-    while (q.length) { const [s, path] = q.shift(); if (s === base(to)) return path; for (const e of (await edges(s)).concat(await flyEdges(s))) if (!seen.has(e.to)) { seen.add(e.to); q.push([e.to, path.concat([{ from: s, ...e }])]); } }
+    while (q.length) { const [s, path] = q.shift(); if (s === base(to)) return path; for (const e of (await edges(s, useLearn)).concat(await flyEdges(s))) if (!seen.has(e.to)) { seen.add(e.to); q.push([e.to, path.concat([{ from: s, ...e }])]); } }
     return null;
+  }
+  async function route(from, to) {
+    let r = await bfs(from, to, true);
+    if (!r) {
+      // ทางที่จำไว้อาจผิด (เคยโดนวาร์ปแล้วจำผิด) → หาทางจากป้ายประตูอย่างเดียว แล้วลบที่จำผิดทิ้ง
+      r = await bfs(from, to, false);
+      if (r) { let n = 0; for (const e of r) { const k = base(e.from) + '|' + e.sign; if (LEARN[k] && LEARN[k] !== e.to) { delete LEARN[k]; n++; } } if (n) { try { localStorage.setItem('tx.navLearn', JSON.stringify(LEARN)); } catch (x) {} say(`🧹 ลบทางที่จำผิด ${n} จุด แล้วเดินตามป้ายประตูแทน`); } }
+    }
+    return r;
   }
   const waitScene = (sc0, ms = 20000) => new Promise((res, rej) => { const t0 = Date.now(); const iv = setInterval(() => { const s = scene(); if (s && base(s) !== base(sc0) && G()?.place?.ready !== false && pos()) { clearInterval(iv); setTimeout(() => res(s), 1200); } else if (Date.now() - t0 > ms) { clearInterval(iv); rej(new Error('ไม่ย้ายฉาก')); } }, 300); });
   async function goScene(target) {
