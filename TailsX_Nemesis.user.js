@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.41
+// @version      0.42
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1851,7 +1851,14 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       let k = k0;
       while (k > 0) {
         const n = Math.min(k, 99, Math.floor((G().char?.gil ?? 0) / row.price)); if (n <= 0) { NV.lowGil = true; say(`⚠️ Gil หมดระหว่างซื้อ ${id}`); break; }
-        try { await T12.net.request({ t: 'shopBuy', item: id, n }, ['shopBuy']); k -= n; got[id] = (got[id] || 0) + n; }
+        // กระเป๋าเต็ม → ซื้อได้แค่เติมกองเดิมให้ครบ 99 (ไม่งั้นเซิร์ฟไม่ตอบ แล้วบอทค้าง)
+        const room = freeSlots() > 0 ? 99 : (99 - (bagCount(id) % 99)) % 99;
+        if (room <= 0) { say(`⚠️ กระเป๋าเต็ม ซื้อ ${id} ต่อไม่ได้`); break; }
+        const nn = Math.min(n, room);
+        try {
+          await Promise.race([T12.net.request({ t: 'shopBuy', item: id, n: nn }, ['shopBuy']), new Promise((_, rej) => setTimeout(() => rej(new Error('ร้านไม่ตอบ (กระเป๋าเต็ม?)')), 6000))]);
+          k -= nn; got[id] = (got[id] || 0) + nn;
+        }
         catch (e) { say(`⚠️ ซื้อ ${id} ไม่ได้: ${e.message || e.code || e}`); break; }
         await new Promise(r => setTimeout(r, 250));
       }

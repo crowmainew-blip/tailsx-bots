@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.03
+// @version      1.05
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -322,7 +322,14 @@
       let k = k0;
       while (k > 0) {
         const n = Math.min(k, 99, Math.floor((G().char?.gil ?? 0) / row.price)); if (n <= 0) { NV.lowGil = true; say(`⚠️ Gil หมดระหว่างซื้อ ${id}`); break; }
-        try { await T12.net.request({ t: 'shopBuy', item: id, n }, ['shopBuy']); k -= n; got[id] = (got[id] || 0) + n; }
+        // กระเป๋าเต็ม → ซื้อได้แค่เติมกองเดิมให้ครบ 99 (ไม่งั้นเซิร์ฟไม่ตอบ แล้วบอทค้าง)
+        const room = freeSlots() > 0 ? 99 : (99 - (bagCount(id) % 99)) % 99;
+        if (room <= 0) { say(`⚠️ กระเป๋าเต็ม ซื้อ ${id} ต่อไม่ได้`); break; }
+        const nn = Math.min(n, room);
+        try {
+          await Promise.race([T12.net.request({ t: 'shopBuy', item: id, n: nn }, ['shopBuy']), new Promise((_, rej) => setTimeout(() => rej(new Error('ร้านไม่ตอบ (กระเป๋าเต็ม?)')), 6000))]);
+          k -= nn; got[id] = (got[id] || 0) + nn;
+        }
         catch (e) { say(`⚠️ ซื้อ ${id} ไม่ได้: ${e.message || e.code || e}`); break; }
         await new Promise(r => setTimeout(r, 250));
       }
@@ -345,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.03';
+  const VERSION = 'อัตโนมัติ 1.05';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1979,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.03';
+  const VERSION = 'อัตโนมัติ 1.05';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -4139,7 +4146,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     const BK = 'tx.autoshabu.' + (G().account?.id || 'x');
     const DEF = { on: false, low: 10000, back: 3000000, keyBack: 10, pot: 99, ton: 198, shabuCls: null, via: null };
     const B = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(BK) || '{}')); } catch (e) { return { ...DEF }; } })();
-    const save = () => { try { const { log, busy, status, tries, ...keep } = B; localStorage.setItem(BK, JSON.stringify(keep)); } catch (e) {} };
+    const save = () => { try { const { log, busy, busyAt, status, tries, ...keep } = B; localStorage.setItem(BK, JSON.stringify(keep)); } catch (e) {} };
     B.log = []; B.busy = false; B.status = ''; B.tries = 0;
     const say = s => { if (B.status === s) return; B.status = s; B.log.push(new Date().toTimeString().slice(0, 8) + ' 🤖 ' + s); B.log = B.log.slice(-60); try { window.__txC?.say?.('🤖 ' + s); } catch (e) {} };
     window.__txAuto = B;
@@ -4208,6 +4215,8 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         if (window.__txNav?.lowGil && gil() < B.low) { window.__txNav.lowGil = false; return switchTo('aio', 'f156', 'farm'); }
         if (window.__txNav) window.__txNav.lowGil = false;
         if (!/SnowCamp/.test(scene())) { try { await nav().goScene('G32_SnowCamp'); } catch (e) {} }
+        const short = Object.keys(potWant()).filter(id => cnt(id) <= (P.need || 30));
+        if (short.length) { say('ซื้อยาไม่ครบ (' + short.join(', ') + ') กระเป๋าเต็ม → ไปฟาม 15/6 ก่อน (อย่างน้อย 20 นาที)'); B.farmUntil = Date.now() + 20 * 60000; return switchTo('aio', 'f156', 'farm'); }
         say('ซื้อยาแล้ว → ชาบูต่อ'); P.start();
       }
     }
@@ -4221,8 +4230,9 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     async function tickAio() {
       if (!B.via) { B.via = 'farm'; save(); }
       if (B.via === 'farm') {
-        if (gil() >= B.back) return backToShabu(`Gil ถึง ${B.back.toLocaleString()} แล้ว → กลับชาบู`);
-        say(`ฟาม 15/6 หาเงิน (${gil().toLocaleString()} / ${B.back.toLocaleString()})`);
+        const left = Math.max(0, (B.farmUntil || 0) - Date.now());
+        if (gil() >= B.back && !left) { B.farmUntil = 0; save(); return backToShabu(`Gil ถึง ${B.back.toLocaleString()} แล้ว → กลับชาบู`); }
+        say(`ฟาม 15/6 (${gil().toLocaleString()} / ${B.back.toLocaleString()})` + (left ? ` · อย่างน้อยอีก ${Math.ceil(left / 60000)} นาที` : ''));
       } else if (B.via === 'lucky') {
         window.__txLuckyGoal = B.keyBack;
         if (cnt('k_dun2') >= B.keyBack) {
@@ -4241,8 +4251,9 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       } else if (running()) B.tries = 0;
     }
     setInterval(async () => {
+      if (B.busy && Date.now() - (B.busyAt || 0) > 240000) { B.busy = false; say('งานค้างเกิน 4 นาที → เริ่มใหม่'); }
       if (!B.on || B.busy || foreign()) return;
-      B.busy = true;
+      B.busy = true; B.busyAt = Date.now();
       try { if (mode === 'shabu') await tickShabu(); else await tickAio(); }
       catch (e) { say('error: ' + (e.message || e)); }
       finally { B.busy = false; }
