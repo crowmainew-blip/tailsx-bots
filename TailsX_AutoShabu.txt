@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.05
+// @version      1.08
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.05';
+  const VERSION = 'อัตโนมัติ 1.08';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.05';
+  const VERSION = 'อัตโนมัติ 1.08';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -2355,6 +2355,10 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       const tab = [...document.querySelectorAll('.mission-ui button.captioned')].find(b => C.vis(b) && b.getAttribute('aria-label') === chapter);
       if (tab) { C.press(tab); await C.sleep(700); r = await C.waitFor(findRow, 3000); }
     }
+    // บางกระดาน (เช่นแคมป์เมืองน้ำแข็ง) โชว์ด่านแต่บอกว่า "บทนี้อยู่ที่ค่ายอื่น — คุย PilotMole บินไป" กดสร้างห้องไม่ได้ → ถือว่าไม่มีด่านที่นี่
+    if (r && !r.classList.contains('selected')) { C.press(r); await C.sleep(600); }
+    const elsewhere = () => /คุย PilotMole|PilotMole ในค่าย|บินไป \(มีค่าย/i.test(document.body.innerText || '');
+    if (r && !C.inGuild() && elsewhere()) r = null;
     if (!r && !C.inGuild() && window.__txNav && !C.__navBack) {
       // กระดานที่นี่ไม่มีด่านนี้ (เช่นอยู่เมืองน้ำแข็ง/เมืองแสง) → เดินกลับกิลด์แล้วลองใหม่
       C.say(`ที่นี่ไม่มีด่าน ${label} → เดินกลับกิลด์`);
@@ -4144,7 +4148,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     const OWN = { aio: ['aio-bot'], shabu: ['aio-bot', 'shabu-ui'] }[mode];
     const ALL = ['aio-bot', 'tn-bot', 'tf-bot', 'shabu-ui'];
     const BK = 'tx.autoshabu.' + (G().account?.id || 'x');
-    const DEF = { on: false, low: 10000, back: 3000000, keyBack: 10, pot: 99, ton: 198, shabuCls: null, via: null };
+    const DEF = { on: false, low: 10000, back: 3000000, keyBack: 10, pot: 99, ton: 198, minFree: 5, shabuCls: null, via: null };
     const B = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(BK) || '{}')); } catch (e) { return { ...DEF }; } })();
     const save = () => { try { const { log, busy, busyAt, status, tries, ...keep } = B; localStorage.setItem(BK, JSON.stringify(keep)); } catch (e) {} };
     B.log = []; B.busy = false; B.status = ''; B.tries = 0;
@@ -4189,6 +4193,27 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       } catch (e) { say('เปลี่ยนตัวไม่สำเร็จ: ' + (e.message || e)); return false; }
       finally { window.__txForceAlive = false; }
     };
+    // ---- คลัง: กระเป๋าใกล้เต็ม → ฝากของ (ไม่ขายอะไรเลย) · HP Salve หมด → ถอนจากคลัง (คลังไม่มีก็ข้าม) ----
+    const freeSlots = () => (G().char?.bag || []).filter(x => !x).length;
+    const keepInBag = it => !it || it.locked || /^(f_|k_)/.test(it.id);   // ยา/ของกิน/กุญแจ เก็บไว้ในกระเป๋า
+    async function storageRun(P) {
+      const C = window.__txC; if (!C) return;
+      const needDep = freeSlots() < B.minFree;
+      const needSalve = cnt('f_qhp1') === 0 && Date.now() > (B.salveNoneUntil || 0);
+      if (!needDep && !needSalve) return;
+      if (!C.boxCmds().includes('UseStorageBox')) return;
+      P.stop(); window.__txForceAlive = true;
+      try {
+        say(needDep ? `กระเป๋าว่าง ${freeSlots()} ช่อง → ไปฝากคลัง` : 'HP Salve หมด → ไปดูในคลัง');
+        if (!(await C.openStorage())) { say('เปิดคลังไม่ได้'); return; }
+        if (needDep) { const n = await C.deposit(it => !keepInBag(it), 99, 'ของ'); say(`ฝากคลังแล้ว ${n} ชิ้น · กระเป๋าว่าง ${freeSlots()} ช่อง`); }
+        if (needSalve) {
+          const got = await C.withdraw(it => it.id === 'f_qhp1', 99, ' HP Salve', 1);
+          if (got) say('ถอน HP Salve จากคลังแล้ว'); else { B.salveNoneUntil = Date.now() + 2 * 3600000; save(); say('ในคลังไม่มี HP Salve แล้ว → ข้ามไป (ไม่ซื้อ)'); }
+        }
+      } catch (e) { say('คลัง error: ' + (e.message || e)); }
+      finally { try { await C.closeAll(); } catch (e) {} window.__txForceAlive = false; P.start(); }
+    }
     const potWant = () => { const w = { f_hpp5: B.pot, f_ton1: B.ton, f_ton2: B.ton }; if (G().me?.cls !== 'chameleon') w.f_mpp5 = B.pot; return w; };
 
     async function tickShabu() {
@@ -4206,11 +4231,13 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       // อยู่กิลด์/เมืองแสง (เช่นเพิ่งกลับจากฟาม) → บินไปเมืองน้ำแข็งก่อน
       const sc = scene();
       if (P.on && sc && !/SnowCamp/.test(sc) && /^(G3[01]|T5)/.test(sc) && nav()) { P.stop(); say('บินไปเมืองน้ำแข็ง'); try { await nav().goScene('G32_SnowCamp'); } catch (e) { say('ไปเมืองน้ำแข็งไม่สำเร็จ: ' + (e.message || e)); } P.start(); return; }
+      if (['town', 'walk'].includes(P.st) && Date.now() - (P.townAt || 0) > 12000 && (freeSlots() < B.minFree || (cnt('f_qhp1') === 0 && Date.now() > (B.salveNoneUntil || 0)))) { await storageRun(P); return; }
       if (P.st !== 'stopped') { say('กำลังชาบู · Gil ' + gil().toLocaleString() + ' · ตั๋ว ' + cnt('k_dun2')); return; }
       const why = P.stopWhy || '';
       if (/k_dun2|กุญแจ/.test(why)) return gil() < B.low ? switchTo('aio', 'f156', 'farm') : switchTo('aio', 'lucky', 'lucky');
       if (/ยาไม่พอ/.test(why)) {
         if (gil() < B.low) { say(`Gil เหลือ ${gil().toLocaleString()} (ต่ำกว่า ${B.low.toLocaleString()})`); return switchTo('aio', 'f156', 'farm'); }
+        if (freeSlots() < B.minFree) await storageRun(P), P.stop();
         say('ยาไม่พอ → ซื้อยาด้วย Gil'); await nav().restock(potWant(), 'Owl2');
         if (window.__txNav?.lowGil && gil() < B.low) { window.__txNav.lowGil = false; return switchTo('aio', 'f156', 'farm'); }
         if (window.__txNav) window.__txNav.lowGil = false;
@@ -4266,7 +4293,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       const inp = (k, w) => `<input data-bk="${k}" type="number" style="width:${w}px;font:11px sans-serif;background:#1b1b24;color:#fff;border:1px solid #445;border-radius:4px;padding:1px 3px">`;
       d.innerHTML = `<div style="font-weight:bold;color:#ffd27a;margin-bottom:3px">🤖 ชาบู + 15/6 อัตโนมัติ</div>
         <div style="display:flex;gap:4px;align-items:center"><button data-bon style="font:11px sans-serif;padding:3px 8px;border-radius:5px;cursor:pointer;border:1px solid #556;color:#fff"></button><span data-bst style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#cdb"></span><span data-bcf style="cursor:pointer;color:#9ab">⚙</span></div>
-        <div data-bcfg style="display:none;margin-top:3px;line-height:1.9">Gil ต่ำกว่า ${inp('low', 70)} → ไปฟาม 15/6<br>ฟามจนถึง ${inp('back', 78)} → กลับชาบู<br>ซื้อยา HP/MP ให้ครบ ${inp('pot', 40)} · Tonic AT/RT ${inp('ton', 44)}<br>ตั๋วหมด → เปิดลัคกี้จนได้ ${inp('keyBack', 36)} ใบ → กลับชาบู<br><span style="color:#e9b">ซื้อด้วย Gil เท่านั้น · ไม่ซื้อ Salve/ตั๋ว/ของ Jil · ลัคกี้ไม่ขายของเดิมในกระเป๋า</span></div>`;
+        <div data-bcfg style="display:none;margin-top:3px;line-height:1.9">Gil ต่ำกว่า ${inp('low', 70)} → ไปฟาม 15/6<br>ฟามจนถึง ${inp('back', 78)} → กลับชาบู<br>ซื้อยา HP/MP ให้ครบ ${inp('pot', 40)} · Tonic AT/RT ${inp('ton', 44)}<br>ตั๋วหมด → เปิดลัคกี้จนได้ ${inp('keyBack', 36)} ใบ → กลับชาบู<br>กระเป๋าว่างน้อยกว่า ${inp('minFree', 32)} ช่อง → ฝากคลัง (ไม่ขาย)<br><span style="color:#e9b">ซื้อด้วย Gil เท่านั้น · ไม่ซื้อ Salve/ตั๋ว/ของ Jil · ลัคกี้ไม่ขายของเดิมในกระเป๋า · Salve หมดถอนจากคลัง</span></div>`;
       d.addEventListener('pointerdown', e => e.stopPropagation());
       d.querySelector('[data-bon]').onclick = async e => {
         e.stopPropagation(); B.on = !B.on;
@@ -4278,6 +4305,15 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       d.querySelectorAll('[data-bk]').forEach(el => { el.value = B[el.dataset.bk]; el.onchange = () => { B[el.dataset.bk] = Math.max(0, +el.value || 0); save(); }; });
       return d;
     };
+    // ชื่อแท็บ = สถานะ (เห็นจาก Hub/แถบแท็บ ไม่ต้องเปิดเข้าไปดู)
+    setInterval(() => {
+      try {
+        if (!B.on) return;
+        const ph = mode === 'shabu' ? '🍲' : (B.via === 'lucky' ? '🎁' : '⛏️');
+        const g2 = gil(), gs = g2 >= 1e6 ? (g2 / 1e6).toFixed(2) + 'M' : g2 >= 1e3 ? Math.round(g2 / 1e3) + 'k' : g2;
+        document.title = `${ph} ${G().char?.name || ''} · ${B.status || ''}`.slice(0, 90) + ` · ตั๋ว ${cnt('k_dun2')} · ${gs}`;
+      } catch (e) {}
+    }, 3000);
     const t0 = Date.now();
     setInterval(() => {
       try {
@@ -4291,4 +4327,62 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       } catch (e) {}
     }, 1000);
   })();
+})();
+
+// ----- ตั้งค่า watchdog ของบอทนี้ -----
+window.__txWDcfg = window.__txWDcfg || { name: 'autoshabu', on: () => !!window.__txAuto?.on, progress: () => (window.__txAuto?.status || '') + '|' + (window.__txMode?.mode || ''), stuckMin: 20 };
+// ===================== 🐕 TailsX Watchdog: กันค้างข้ามคืน (หลุดเน็ต/ค้างเฉย/ตายค้าง/หน้าต่างร้านค้างเปิด) =====================
+(function __txWatch() {
+  if (window.__txWD_on) return;
+  const T12 = window.__12t;
+  if (!T12?.game || !T12?.net) { setTimeout(__txWatch, 2000); return; }
+  window.__txWD_on = 1;
+  const CFG = window.__txWDcfg || {};               // { name, on(), stuckMin, canReload() }
+  const G = () => T12.game;
+  const now = () => Date.now();
+  const WD = window.__txWD = { log: [], badSince: 0, sameSince: now(), lastKey: '', deadSince: 0, guiSince: 0, reloads: 0 };
+  const say = s => { WD.log.push(new Date().toTimeString().slice(0, 8) + ' 🐕 ' + s); WD.log = WD.log.slice(-40); try { console.log('[TailsX watchdog]', s); } catch (e) {} };
+  // จำกัดรีโหลด: ไม่เกิน 4 ครั้ง/ชั่วโมง ต่อแท็บ (sessionStorage อยู่รอดข้ามการรีโหลด)
+  const recent = () => { try { return JSON.parse(sessionStorage.getItem('tx.wd.rl') || '[]').filter(t => now() - t < 3600000); } catch (e) { return []; } };
+  const reload = why => {
+    const r = recent(); if (r.length >= 4) { if (!WD.capSaid) { WD.capSaid = 1; say('รีโหลดครบ 4 ครั้งในชั่วโมงนี้แล้ว — หยุดรีโหลดก่อน: ' + why); try { document.title = '⚠️ ค้าง: ' + why; } catch (e) {} } return; }
+    r.push(now()); try { sessionStorage.setItem('tx.wd.rl', JSON.stringify(r)); } catch (e) {}
+    say('รีโหลดหน้า: ' + why); try { document.title = '🔄 ' + why; } catch (e) {}
+    setTimeout(() => location.reload(), 500);
+  };
+  const loginScreen = () => !!document.querySelector('input[type=password]') && !G()?.place;
+  const connected = () => { const ws = T12.net.ws; return !!(ws && ws.readyState === 1 && G()?.char && G()?.place); };
+  const bagSum = () => (G()?.char?.bag || []).reduce((a, b) => a + (b ? (b.n || 1) : 0), 0);
+  const pos = () => { const p = G()?.me?.root?.position; return p ? Math.round(p.x / 4) + ',' + Math.round(p.z / 4) : '-'; };
+  setInterval(() => {
+    try {
+      const on = !!(CFG.on ? CFG.on() : true);
+      // 1) หลุดเน็ต / หน้าโหลดค้าง → รอ 90 วิ แล้วรีโหลด (ถ้าเด้งไปหน้าล็อกอิน = ต้องให้คนล็อกอินเอง ไม่ยุ่ง)
+      if (!connected()) {
+        if (loginScreen()) { if (!WD.loginSaid) { WD.loginSaid = 1; say('อยู่หน้าล็อกอิน — ต้องล็อกอินเอง'); } try { document.title = '⚠️ หลุด ต้องล็อกอินใหม่'; } catch (e) {} WD.badSince = 0; return; }
+        if (!WD.badSince) WD.badSince = now();
+        if (on && now() - WD.badSince > 90000) { WD.badSince = 0; reload('หลุดการเชื่อมต่อ/โหลดค้าง ' + (T12.net.lostWhy || '')); }
+        return;
+      }
+      WD.badSince = 0; WD.loginSaid = 0;
+      if (!on) { WD.sameSince = now(); WD.deadSince = 0; WD.guiSince = 0; return; }
+      const pl = G().place, me = G().me;
+      // 2) ตายค้างในด่านเกิน 5 นาที → ออกจากด่าน
+      const dead = pl.kind === 'mission' && me && (me.hp ?? me.actor?.hp ?? 1) <= 0;
+      if (dead) { if (!WD.deadSince) WD.deadSince = now(); if (now() - WD.deadSince > 300000) { WD.deadSince = 0; say('ตายค้างในด่านเกิน 5 นาที → ออกจากด่าน'); try { T12.net.send({ t: 'town' }); } catch (e) {} } }
+      else WD.deadSince = 0;
+      // 3) หน้าต่างร้าน/คลัง/เปลี่ยนตัว เปิดค้างเกิน 3 นาที → ปิดให้
+      const gui = document.querySelector('.shop-gui, .storage-gui, .change-gui');
+      if (gui && gui.offsetParent !== null) {
+        if (!WD.guiSince) WD.guiSince = now();
+        if (now() - WD.guiSince > 180000) { WD.guiSince = 0; say('หน้าต่างร้าน/คลังเปิดค้าง → ปิด'); const x = gui.querySelector('.gclose'); if (x) x.click(); else { const o = { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); } try { T12.net.send({ t: 'svcClose' }); } catch (e) {} }
+      } else WD.guiSince = 0;
+      // 4) ไม่มีอะไรขยับเลยนานเกินไป (ตำแหน่ง/เงิน/ของ/ฉาก/สถานะบอท เหมือนเดิมหมด) → รีโหลด แล้วบอทจะเริ่มต่อเอง
+      if (CFG.canReload && !CFG.canReload()) { WD.sameSince = now(); return; }
+      const key = [pl.kind, pl.code, pl.map?.meta?.scene, pos(), G().char.gil, bagSum(), CFG.progress ? CFG.progress() : ''].join('|');
+      if (key !== WD.lastKey) { WD.lastKey = key; WD.sameSince = now(); return; }
+      const lim = (CFG.stuckMin || 20) * 60000;
+      if (now() - WD.sameSince > lim) { WD.sameSince = now(); reload(`บอทนิ่งเกิน ${CFG.stuckMin || 20} นาที`); }
+    } catch (e) {}
+  }, 15000);
 })();
