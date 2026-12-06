@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.35
+// @version      0.38
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1236,7 +1236,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // ---------- เก็บแร่ตอนจบด่าน: Meteorite (m_spm7) แย่งกันกด → ส่ง lootPick ทันทีที่หมดเวลาหน่วง แล้วรัวซ้ำจนได้ผล ----------
     const T = window.__tn || (window.__tn = {}); if (T.LOOT) return;
     const H = window.__12t?.netHandlers, net = window.__12t?.net; if (!H || !net) return;
-    const LT = T.LOOT = { want: ['m_spm7'], on: true, lead: 900, gap: 90, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
+    const LT = T.LOOT = { want: ['m_spm7'], on: true, react: [160, 340], gap: 220, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
     try { LT.log = JSON.parse(localStorage.getItem('tn.lootlog') || '[]'); } catch (e) {}
     // ส่งตรง (ไม่ผ่านตัวกั้น)
     const rawSend = net.send.bind(net);
@@ -1279,7 +1279,9 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
             const job = LT.cur = { id: L.id, slots, q: q.slice(0, window.__12t?.game?.world?.rewards?.loot?.maxPicks || 7), tries: {}, pend: null, res: {}, n: 0, done: false, t0: Date.now(), rows: Array.isArray(m.rows) ? m.rows.length : 5 };
             // หน้าจบด่าน: ผล 4 วิ → คะแนน 3 วิ (แพ้ 1 วิ) → หน้าเก็บของ แล้วต้องรออีก delay วิ ถึงกดได้ → เริ่มรัวก่อนนิดนึง
             const open = ((m.ok ? 7 : 5) + (Number(L.delay) || 0)) * 1000;
-            const wait = Math.max(0, open - LT.lead);
+            // ไม่กดก่อนหน้าเก็บของเปิด (คนอื่นยังกดไม่ได้) → กดหลังเปิดแบบคนมือไว: สุ่ม 0.16–0.34 วิ แข่งได้แต่ไม่ใช่เป็นไปไม่ได้
+            const react = LT.react[0] + Math.random() * (LT.react[1] - LT.react[0]);
+            const wait = Math.max(0, open + react);
             job.open = open; job.until = Date.now() + wait + LT.span;
             setTimeout(() => fire(job), wait);
             try { T.api?.say?.('⛏️ เจอแร่ Meteorite ' + slots.length + ' ช่อง → รอ ' + (wait / 1000).toFixed(1) + ' วิ แล้วกด'); } catch (e) {}
@@ -1295,7 +1297,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         if (j && m && m.id === j.id && j.slots.includes(m.slot) && m.result != null && m.result !== 1) {
           j.res[m.slot] = m.result; j.pend = null;
           const qi = j.q.indexOf(m.slot);
-          if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); j.pauseUntil = Date.now() + 500 * Math.min(5, j.rows || 5) + 120; }
+          if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); j.pauseUntil = Date.now() + 500 * Math.min(5, j.rows || 5) + 150 + Math.random() * 200; }
           else { LT.lost++; j.q = j.q.filter(s => s !== m.slot); j.pauseUntil = 0; } // โดนแย่งแล้ว = ช่องนั้นหมด → ข้ามไปช่องถัดไปทันที ไม่ยิงซ้ำ
           if (!j.q.length) j.done = true; else if (m.result !== 2) setTimeout(() => fire(j), 0);
           save({ t: Date.now(), pick: m.slot, result: m.result, ms: Date.now() - j.t0, tries: j.n });
@@ -1521,4 +1523,310 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
   setInterval(draw, 700); draw();
 
 
+})();
+
+// ===== TailsX Nav v0.5 (เดินหาทาง/ข้ามแมพ/บิน/ซื้อยาด้วย Gil เท่านั้น) — ใช้ร่วมทุกบอท: window.__txNav.api =====
+(() => {
+  // ================= TailsX Nav: เดินหาทางในแมพ (A* บน grid.bin) + ข้ามแมพไปกิลด์ =================
+  if (window.__txNav) return;
+  const T12 = window.__12t, G = () => T12.game;
+  const NV = window.__txNav = { grids: {}, path: null, i: 0, goal: null, keys: new Set(), status: '', log: [], busy: false };
+  const say = s => { NV.status = s; NV.log.push(new Date().toLocaleTimeString() + ' ' + s); NV.log = NV.log.slice(-60); try { window.__txNavSay?.(s); } catch (e) {} };
+  const scene = () => G()?.place?.map?.meta?.scene || '';
+  const meta = () => G()?.place?.map?.meta;
+  const me = () => G()?.me;
+  const pos = () => { const p = me()?.root?.position; return p ? { x: p.x, y: p.y, z: p.z } : null; };
+
+  // ---------- grid ----------
+  async function grid(sc = scene()) {
+    if (NV.grids[sc]) return NV.grids[sc];
+    const m = G().world.maps[sc] || G().world.maps[sc.replace(/_n$/, '')];
+    const gi = (m && m.grid) || meta().grid;
+    const buf = await (await fetch('/assets/maps/' + sc + '/grid.bin')).arrayBuffer();
+    const h = new Float32Array(buf);
+    return (NV.grids[sc] = { x0: gi.x0, z0: gi.z0, c: gi.cell, w: gi.w, h: gi.h, hgt: h });
+  }
+  const cellOf = (g, x, z) => [Math.floor((x - g.x0) / g.c), Math.floor((z - g.z0) / g.c)];
+  const ctr = (g, ix, iz) => [g.x0 + (ix + 0.5) * g.c, g.z0 + (iz + 0.5) * g.c];
+  const H = (g, ix, iz) => (ix < 0 || iz < 0 || ix >= g.w || iz >= g.h) ? NaN : g.hgt[iz * g.w + ix];
+  const ok = (g, ix, iz) => !Number.isNaN(H(g, ix, iz)) && !(g.block && g.block.has(iz * g.w + ix)) && !(g.avoid && g.avoid.has(iz * g.w + ix));
+  // ช่องเดินได้ที่ใกล้สุด (หา ring รอบๆ)
+  function nearestOk(g, ix, iz, R = 12) {
+    if (ok(g, ix, iz)) return [ix, iz];
+    for (let r = 1; r <= R; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      if (ok(g, ix + dx, iz + dz)) return [ix + dx, iz + dz];
+    }
+    return null;
+  }
+  // กันชิดขอบ: ค่าปรับช่องที่ติดกำแพง
+  function wallCost(g, ix, iz) { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (!ok(g, ix + dx, iz + dz)) n++; return n; }
+
+  // ---------- A* ----------
+  function astar(g, sx, sz, isGoal, hx, hz, maxN = 400000) {
+    const W = g.w, N = W * g.h;
+    const gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    const heap = []; // [f, idx]
+    const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    const s = sz * W + sx; gs[s] = 0; push(0, s);
+    const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    let n = 0;
+    while (heap.length && n++ < maxN) {
+      const [, cur] = pop(); if (closed[cur]) continue; closed[cur] = 1;
+      const cx = cur % W, cz = (cur / W) | 0;
+      if (isGoal(cx, cz)) { const out = []; let k = cur; while (k >= 0) { out.push([k % W, (k / W) | 0]); k = from[k]; } return out.reverse(); }
+      const h0 = g.hgt[cur];
+      for (const [dx, dz, w] of D) {
+        const nx = cx + dx, nz = cz + dz; if (nx < 0 || nz < 0 || nx >= W || nz >= g.h) continue;
+        const ni = nz * W + nx; if (closed[ni]) continue;
+        const h1 = g.hgt[ni]; if (Number.isNaN(h1) || (g.block && g.block.has(ni)) || (g.avoid && g.avoid.has(ni))) continue;
+        if (h1 - h0 > 0.6 || h0 - h1 > 2) continue;
+        if (dx && dz && (!ok(g, cx + dx, cz) || !ok(g, cx, cz + dz))) continue; // ห้ามตัดมุม
+        const ng = gs[cur] + w + wallCost(g, nx, nz) * 0.35;
+        if (ng < gs[ni]) { gs[ni] = ng; from[ni] = cur; push(ng + Math.hypot(nx - hx, nz - hz), ni); }
+      }
+    }
+    return null;
+  }
+  // มองเห็นกันบนกริด (ใช้ตัดจุดทาง)
+  function los(g, a, b) {
+    const [x0, z0] = a, [x1, z1] = b; const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) * 2);
+    let ph = H(g, x0, z0);
+    for (let k = 1; k <= n; k++) {
+      const x = Math.round(x0 + (x1 - x0) * k / n), z = Math.round(z0 + (z1 - z0) * k / n);
+      const h = H(g, x, z); if (Number.isNaN(h) || h - ph > 0.6 || wallCost(g, x, z) > 2) return false; ph = h;
+    }
+    return true;
+  }
+  function smooth(g, cells) {
+    if (!cells || cells.length < 3) return cells;
+    const out = [cells[0]]; let i = 0;
+    while (i < cells.length - 1) { let j = Math.min(cells.length - 1, i + 40); while (j > i + 1 && !los(g, cells[i], cells[j])) j--; out.push(cells[j]); i = j; }
+    return out;
+  }
+
+  // ---------- คุมเดิน (WASD เทียบกล้อง) ----------
+  const KEY = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68] };
+  function key(k, down) {
+    if (down === NV.keys.has(k)) return;
+    down ? NV.keys.add(k) : NV.keys.delete(k);
+    const [key, code, kc] = KEY[k];
+    const ev = new KeyboardEvent(down ? 'keydown' : 'keyup', { key, code, keyCode: kc, which: kc, bubbles: true });
+    window.dispatchEvent(ev); document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key, code, keyCode: kc, which: kc, bubbles: true }));
+  }
+  function stopKeys() { for (const k of [...NV.keys]) key(k, false); }
+  function camFwd() {
+    try { const b = G().me?.camera?.basis?.(); if (b && b.fwd) { const l0 = Math.hypot(b.fwd.x, b.fwd.z) || 1; return { x: b.fwd.x / l0, z: b.fwd.z / l0 }; } } catch (e) {} const cam = T12.camera; if (cam && cam.getWorldDirection && T12.THREE) { const v = cam.getWorldDirection(new T12.THREE.Vector3()); const l = Math.hypot(v.x, v.z) || 1; return { x: v.x / l, z: v.z / l }; }
+    return { x: 0, z: 1 };
+  }
+  function steer(tx, tz) {
+    const p = pos(); if (!p) return;
+    let dx = tx - p.x, dz = tz - p.z; const l = Math.hypot(dx, dz); if (l < 0.05) return stopKeys(); dx /= l; dz /= l;
+    const f = camFwd(), r = { x: -f.z, z: f.x }; // ขวาของกล้อง
+    const fw = dx * f.x + dz * f.z, rt = (dx * r.x + dz * r.z);
+    // หันละเอียด: เกมรับแค่ 8 ทิศ → สลับระหว่าง 2 ทิศที่ใกล้สุดตามสัดส่วน (dither) เดินเฉียงได้ทุกมุม ไม่ชนขอบทางแคบ
+    const a = Math.atan2(rt, fw), fo = a / (Math.PI / 4), lo = Math.floor(fo), frac = fo - lo;
+    NV.acc = (NV.acc || 0) + frac; let oct = lo; if (NV.acc >= 1) { oct = lo + 1; NV.acc -= 1; }
+    if (oct > 4) oct -= 8; if (oct < -4) oct += 8;
+    const map = { 0: 'W', 1: 'WD', 2: 'D', 3: 'SD', 4: 'S', '-4': 'S', '-1': 'WA', '-2': 'A', '-3': 'SA' };
+    const want = map[oct] || 'W';
+    for (const k of 'WASD') key(k, want.includes(k));
+  }
+
+  // ปิดหน้าต่าง ร้าน/คลัง/เปลี่ยนตัว ที่ค้างอยู่ (เปิดค้าง = เกมล็อกการเดิน)
+  async function closeUi() {
+    for (let i = 0; i < 4; i++) {
+      const g = document.querySelector('.shop-gui, .storage-gui, .change-gui'); if (!g) return true;
+      const x = g.querySelector('.gclose') || [...g.querySelectorAll('button.gbtn')].find(b => parseFloat(b.style.left) === 184 && parseFloat(b.style.top) === -1);
+      if (x) x.click(); else { const o = { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }; window.dispatchEvent(new KeyboardEvent('keydown', o)); window.dispatchEvent(new KeyboardEvent('keyup', o)); }
+      await new Promise(r => setTimeout(r, 600));
+    }
+    return !document.querySelector('.shop-gui, .storage-gui, .change-gui');
+  }
+  // ---------- เดินไปจุด ----------
+  // goal: {x,z,r} หรือ {box:{c:[x,y,z],e:[ex,ey,ez]}}
+  async function walkTo(goal, label = 'เป้าหมาย', timeout = 90000) {
+    await closeUi();
+    const g = await grid(); const p = pos(); if (!p) throw new Error('no pos');
+    // กันเดินทับกล่องประตูอื่น (เดินผ่าน = โดนวาร์ปผิดเมือง)
+    g.avoid = new Set();
+    for (const b of goal.avoid || []) { const c = b.center, e = b.extents; const [x0, z0] = cellOf(g, c[0] - e[0] - 0.8, c[2] - e[2] - 0.8), [x1, z1] = cellOf(g, c[0] + e[0] + 0.8, c[2] + e[2] + 0.8); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) g.avoid.add(z * g.w + x); }
+    { const [sx0, sz0] = cellOf(g, p.x, p.z); for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) g.avoid.delete((sz0 + dz) * g.w + sx0 + dx); }
+    const s = nearestOk(g, ...cellOf(g, p.x, p.z)); if (!s) throw new Error('ยืนนอกตารางเดิน');
+    let isGoal, gx, gz;
+    if (goal.box) {
+      const bc = goal.box.center || goal.box.c, be = goal.box.extents || goal.box.e; const cx = bc[0], cz = bc[2], ex = be[0], ez = be[2]; gx = cx; gz = cz;
+      isGoal = (ix, iz) => { const [x, z] = ctr(g, ix, iz); return Math.abs(x - cx) <= Math.max(0.6, ex - 0.4) && Math.abs(z - cz) <= Math.max(0.6, ez - 0.4); };
+    } else {
+      gx = goal.x; gz = goal.z; const r = goal.r ?? 1.5;
+      isGoal = (ix, iz) => { const [x, z] = ctr(g, ix, iz); return Math.hypot(x - gx, z - gz) <= r; };
+    }
+    const [hx, hz] = cellOf(g, gx, gz);
+    const cells = astar(g, s[0], s[1], isGoal, hx, hz);
+    if (!cells) throw new Error('หาทางไป ' + label + ' ไม่เจอ');
+    const pts = smooth(g, cells).map(c => ctr(g, ...c));
+    NV.path = pts; NV.i = 1; NV.goal = label;
+    say(`🧭 เดินไป ${label} (${pts.length} จุด)`);
+    const t0 = Date.now(), sc0 = scene(); let best = 1e9, bestAt = Date.now();
+    return await new Promise((res, rej) => {
+      const iv = setInterval(() => {
+        try {
+          if (scene() !== sc0) { clearInterval(iv); stopKeys(); NV.path = null; return res('scene'); }
+          const q = pos(); if (!q) return; NV.lastPos = q;
+          if (isGoal(...cellOf(g, q.x, q.z)) || NV.i >= pts.length) { clearInterval(iv); stopKeys(); NV.path = null; return res('arrived'); }
+          let [tx, tz] = pts[NV.i]; let d = Math.hypot(tx - q.x, tz - q.z);
+          if (d < 0.6) { NV.i++; if (NV.i >= pts.length) return; [tx, tz] = pts[NV.i]; d = Math.hypot(tx - q.x, tz - q.z); }
+          const rem = d + pts.slice(NV.i + 1).reduce((s, c, k, a) => s + Math.hypot(c[0] - (k ? a[k - 1][0] : tx), c[1] - (k ? a[k - 1][1] : tz)), 0);
+          if (rem < best - 0.3) { best = rem; bestAt = Date.now(); }
+          if (Date.now() - bestAt > 2500) { clearInterval(iv); stopKeys(); NV.path = null; return rej(new Error('ติด ไม่ขยับ')); }
+          if (Date.now() - t0 > timeout) { clearInterval(iv); stopKeys(); NV.path = null; return rej(new Error('หมดเวลา')); }
+          NV.lastWp = [tx, tz]; steer(tx, tz);
+        } catch (e) { clearInterval(iv); stopKeys(); rej(e); }
+      }, 50);
+    });
+  }
+  async function walkRetry(goal, label, tries = 5) {
+    for (let k = 1; k <= tries; k++) {
+      try { return await walkTo(goal, label); }
+      catch (e) {
+        say(`⚠️ ${label}: ${e.message} (ลองใหม่ ${k}/${tries})`); stopKeys();
+        // จำจุดที่ติดเป็นสิ่งกีดขวาง (ของที่ไม่อยู่ในตารางเดิน เช่น เสา/NPC/คน) แล้วถอยออกมาก่อนหาทางใหม่
+        try {
+          const g = await grid(), p = pos(), wp = NV.lastWp;
+          const mark = (x, z, r) => { const [cx, cz] = cellOf(g, x, z), R = Math.ceil(r / g.c); g.block = g.block || new Set(); for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dz * dz <= R * R) g.block.add((cz + dz) * g.w + cx + dx); };
+          if (p && wp) { const dx = wp[0] - p.x, dz = wp[1] - p.z, l = Math.hypot(dx, dz) || 1; mark(p.x + dx / l * 1.2, p.z + dz / l * 1.2, 0.9); }
+          if (p) { const a = Math.random() * 6.28; steer(p.x - Math.cos(a) * 3, p.z - Math.sin(a) * 3); await new Promise(r => setTimeout(r, 700)); stopKeys(); }
+        } catch (x) {}
+        await new Promise(r => setTimeout(r, 300));
+      }
+    }
+    throw new Error('ไป ' + label + ' ไม่สำเร็จ');
+  }
+
+  // ---------- ข้ามแมพ: กราฟประตู ----------
+  // ป้ายประตู → ฉากปลายทาง ('guild' = กิลด์ G31 ถ้ามีกิลด์ ไม่งั้น G30)
+  const SIGN = { colosseum: 'T56_PlainColosseum', lightcity: 'T51_MainStreet', noguild: 'G30_NoGuild', centralstreet: 'T52_CentralSquare', mainstreet: 'T51_MainStreet', citylibrary: 'T53_CityLibrary', lightgarden: 'T54_LightPark', guild: 'GUILD' };
+  const base = s => s.replace(/_n$/, '');
+  // ประตูที่ปลายทางต่างจากป้าย (เรียนรู้จากเดินจริง) + จำเพิ่มเองอัตโนมัติ
+  const FIX = { 'T56_PlainColosseum|guild': 'G30_NoGuild', 'T51_MainStreet|guild': 'G31_GuildPlain' };
+  let LEARN = {}; try { LEARN = JSON.parse(localStorage.getItem('tx.navLearn') || '{}'); } catch (e) {}
+  const learn = (from, sign, to) => { LEARN[base(from) + '|' + sign] = base(to); try { localStorage.setItem('tx.navLearn', JSON.stringify(LEARN)); } catch (e) {} };
+  const inGuild = () => !!(G().char?.guild || G().char?.gid || window.__txGuildId);
+  const guildScene = () => inGuild() ? 'G31_GuildPlain' : 'G30_NoGuild';
+  async function metaOf(sc) { NV.metas = NV.metas || {}; if (NV.metas[sc]) return NV.metas[sc]; const m = G().world.maps[sc]; return (NV.metas[sc] = await (await fetch('/assets/' + m.meta)).json()); }
+  async function edges(sc) {
+    const m = await metaOf(base(sc)); const out = [];
+    for (const it of m.interactables || []) if (it.script === 'ExitZone' && it.active !== false) {
+      const sign = it.fields?.sign?.name, k = base(sc) + '|' + sign;
+      let to = LEARN[k] || FIX[k] || SIGN[sign]; if (!to) continue; if (to === 'GUILD') to = guildScene();
+      out.push({ to, sign, box: it.bounds, label: 'ประตู ' + sign });
+    }
+    return out;
+  }
+  // บินกับนักบิน PilotMole (Gaza): มีที่ Plain Colosseum + ทุกค่าย
+  const FLY = ['T56_PlainColosseum', 'G32_SnowCamp', 'G33_CrystalBeach', 'G34_ExcavationCamp', 'G35_UndergroundCamp', 'G36_ForestCamp'];
+  async function flyEdges(sc) {
+    const m = await metaOf(base(sc)); if (!(m.npcs || []).some(n => /PilotMole/.test(n.name))) return [];
+    return FLY.filter(x => x !== base(sc)).map(to => ({ to, fly: true, label: 'บินไป ' + to }));
+  }
+  function talk(name) {
+    const m = meta(); const i = (m.npcs || []).findIndex(n => n.name === name || n.name.replace(/_npc$/, '') === name);
+    T12.net.send({ t: 'talk', name: (m.npcs[i] || {}).name || name, index: Math.max(0, i) });
+  }
+  const waitMsg = (type, pred, ms = 6000) => new Promise((res, rej) => {
+    const H = T12.netHandlers, o = H[type]; let done = false;
+    H[type] = function (m) { try { if (!done && (!pred || pred(m))) { done = true; H[type] = o; res(m); } } catch (e) {} return o?.apply(this, arguments); };
+    setTimeout(() => { if (!done) { done = true; H[type] = o; rej(new Error('ไม่ได้รับ ' + type)); } }, ms);
+  });
+  async function fly(to) {
+    await goNpc('PilotMole', 2);
+    const p = waitMsg('ui', m => m && m.npc === 'PilotMole' && Array.isArray(m.list));
+    talk('PilotMole');
+    const ui = await p; const opt = ui.list.find(o => base(o.scene) === base(to));
+    if (!opt) throw new Error('นักบินไม่มีเที่ยวไป ' + to);
+    say(`✈️ บินไป ${opt.name_en || opt.name} (ค่าตั๋ว ${opt.fare})`);
+    const sc0 = scene(); T12.net.send({ t: 'mInput', kind: 'transport', i: opt.i });
+    await waitScene(sc0, 25000);
+  }
+  async function route(from, to) {
+    const q = [[base(from), []]], seen = new Set([base(from)]);
+    while (q.length) { const [s, path] = q.shift(); if (s === base(to)) return path; for (const e of (await edges(s)).concat(await flyEdges(s))) if (!seen.has(e.to)) { seen.add(e.to); q.push([e.to, path.concat([{ from: s, ...e }])]); } }
+    return null;
+  }
+  const waitScene = (sc0, ms = 20000) => new Promise((res, rej) => { const t0 = Date.now(); const iv = setInterval(() => { const s = scene(); if (s && base(s) !== base(sc0) && G()?.place?.ready !== false && pos()) { clearInterval(iv); setTimeout(() => res(s), 1200); } else if (Date.now() - t0 > ms) { clearInterval(iv); rej(new Error('ไม่ย้ายฉาก')); } }, 300); });
+  async function goScene(target) {
+    for (let hop = 0; hop < 8; hop++) {
+      const cur = base(scene()); if (cur === base(target)) return say('✅ ถึง ' + target);
+      const r = await route(cur, target); if (!r || !r.length) throw new Error(`ไม่มีทางเดินจาก ${cur} ไป ${target}`);
+      const e = r[0]; say(`🚪 ${cur} → ${e.to} (${e.label})`);
+      const sc0 = scene();
+      if (e.fly) { await fly(e.to); continue; }
+      const others = (await edges(cur)).filter(x => x.box !== e.box).map(x => x.box);
+      const res = await walkRetry({ box: e.box, avoid: others }, e.label);
+      if (res !== 'scene') { // อยู่ในกล่องประตูแล้ว ขยับเข้าไปอีกนิดรอย้ายฉาก
+        steer(e.box.center[0], e.box.center[2]); try { await waitScene(sc0, 6000); } catch (x) { stopKeys(); throw x; } stopKeys();
+      } else await new Promise(r2 => setTimeout(r2, 1500));
+      if (base(scene()) !== base(sc0)) {
+        // จำเฉพาะตอนแน่ใจว่าวาร์ปจากกล่องประตูนี้จริง (ตำแหน่งสุดท้ายอยู่ในกล่อง)
+        const lp = NV.lastPos, c = e.box.center, x = e.box.extents;
+        const inBox = lp && Math.abs(lp.x - c[0]) <= x[0] + 1.5 && Math.abs(lp.z - c[2]) <= x[2] + 1.5;
+        if (inBox) { if (base(scene()) !== base(e.to)) say(`ℹ️ ประตู ${e.sign} พาไป ${base(scene())} (จำไว้แล้ว)`); learn(sc0, e.sign, scene()); }
+        else say(`ℹ️ โดนวาร์ปก่อนถึงประตู ${e.sign} → หาทางใหม่จาก ${base(scene())}`);
+      }
+    }
+    throw new Error('เกิน 8 ประตู');
+  }
+  async function goGuild() {
+    const k = G()?.place?.kind;
+    if (k === 'mission') { say('ออกจากด่าน → กลับกิลด์'); try { T12.net.send({ t: 'missionReturn', to: 'guild' }); } catch (e) {} await waitScene(scene(), 30000).catch(() => {}); }
+    return goScene(guildScene());
+  }
+  // เดินไปหา NPC / จุดใช้งาน ในฉากนี้ ตามชื่อ (RedPanda, StorageBox, Owl2 …)
+  async function goNpc(name, r = 2) {
+    const m = meta(); const re = new RegExp(name, 'i');
+    const n = (m.npcs || []).find(x => re.test(x.name) || re.test(x.label || '') || re.test(x.command || ''))
+      || (m.interactables || []).find(x => re.test(x.name) || re.test(x.fields?.mCommand || ''));
+    if (!n) throw new Error('ไม่เจอ ' + name + ' ในฉากนี้');
+    return walkRetry({ x: n.pos[0], z: n.pos[2], r }, n.label && n.label !== 'none' ? n.label : n.name);
+  }
+  // ---------- ร้านค้า ----------
+  // Linlin (Owl2) ขายยา HP/MP/SP, Tonic, Elixir, กุญแจดัน k_dun1-6 (ราคาติดลบ = จ่ายเป็น RP)
+  const NO_BUY = ['f_qhp1', 'f_qmp1', 'f_qsp1']; // Salve ทุกชนิด ห้ามซื้อ
+  const bagCount = id => (G().char?.bag || []).filter(x => x && x.id === id).reduce((a, x) => a + (x.n || 1), 0);
+  const freeSlots = () => (G().char?.bag || []).filter(x => !x).length;
+  async function openShop(npc = 'Owl2') {
+    if (!(meta().npcs || []).some(n => n.name.replace(/_npc$/, '') === npc)) { say(`🏪 ฉากนี้ไม่มี ${npc} → ไปกิลด์`); await goScene(guildScene()); }
+    await goNpc(npc, 2);
+    const p = waitMsg('svc', m => m && m.kind === 'shop');
+    talk(npc); const shop = await p; say(`🏪 เปิดร้าน ${npc} (${shop.items?.length || 0} อย่าง)`); return shop;
+  }
+  // want = { f_hpp5: 50, f_mpp5: 30, k_dun2: 5 } → ซื้อให้ครบจำนวน (ไม่เกิน gil/rp ที่มี)
+  async function restock(want, npc = 'Owl2') {
+    const need = Object.entries(want).map(([id, n]) => [id, n - bagCount(id)]).filter(([, k]) => k > 0);
+    if (!need.length) return say('🏪 ของครบแล้ว ไม่ต้องซื้อ');
+    const shop = await openShop(npc); const rows = Object.fromEntries((shop.items || []).map(x => [x.id, x]));
+    const got = {};
+    for (const [id, k0] of need) {
+      const row = rows[id];
+      if (!row) { say(`⚠️ ร้านนี้ไม่มี ${id}`); continue; }
+      // ⛔ กฎเหล็ก: ใช้แค่ Gil เท่านั้น — ราคาติดลบ = Jil (เงินจริง), row.rp = แต้ม RP → ห้ามซื้อเด็ดขาด · ห้ามซื้อ HP Salve
+      if (NO_BUY.includes(id) || !(row.price > 0) || row.rp || row.jil) { say(`⛔ ไม่ซื้อ ${id} (ไม่ใช่ราคา Gil / อยู่ในรายการห้ามซื้อ)`); continue; }
+      const gil = G().char?.gil ?? 0;
+      if (gil < row.price) { say(`⚠️ Gil ไม่พอซื้อ ${id}`); NV.lowGil = true; continue; }
+      let k = k0;
+      while (k > 0) {
+        const n = Math.min(k, 99, Math.floor((G().char?.gil ?? 0) / row.price)); if (n <= 0) { NV.lowGil = true; say(`⚠️ Gil หมดระหว่างซื้อ ${id}`); break; }
+        try { await T12.net.request({ t: 'shopBuy', item: id, n }, ['shopBuy']); k -= n; got[id] = (got[id] || 0) + n; }
+        catch (e) { say(`⚠️ ซื้อ ${id} ไม่ได้: ${e.message || e.code || e}`); break; }
+        await new Promise(r => setTimeout(r, 250));
+      }
+    }
+    try { T12.net.send({ t: 'svcClose' }); } catch (e) {}
+    await closeUi();
+    say('🏪 ซื้อแล้ว ' + (Object.entries(got).map(([i, n]) => i + '×' + n).join(', ') || '-'));
+    return got;
+  }
+  NV.api = { closeUi, openShop, restock, bagCount, freeSlots, fly, talk, waitMsg, grid, walkTo, walkRetry, goScene, goGuild, goNpc, route, edges, stopKeys, steer, say };
+  say('🧭 Nav พร้อม');
 })();
