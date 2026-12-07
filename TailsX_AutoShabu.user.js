@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.11
+// @version      1.12
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.11';
+  const VERSION = 'อัตโนมัติ 1.12';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.11';
+  const VERSION = 'อัตโนมัติ 1.12';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -3482,11 +3482,11 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       if (isLeader) {
         // จดเวลเด็กระหว่างด่าน (เวลอัปในด่าน) จากตัวละครในฉาก
         try { const want = String(ctx.cfg.kid || '').trim().toLowerCase(); if (want) { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); const lv = +(k?.level ?? k?.lv ?? 0); if (lv && lv !== +ctx.cfg.kidLv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); } } } catch (e) {}
-        const auto = $('.ap-auto');
-        if (auto && !auto.classList.contains('on') && Date.now() - lastAutoPress > 3000) { lastAutoPress = Date.now(); press(auto); C.say('เปิดออโต้ในเกม'); return; }
-        return C.say(`ออโต้กำลังสู้ ${label(ctx.st.mission || codeFor(ctx.cfg.kidLv))} รอจบด่าน…`);
       }
-      C.say('อยู่ในด่าน รอจบ…');
+      // เปิดออโต้ของเกม (ทั้งหัวหน้าและเด็ก) — ปิดอยู่หรือโดนพักก็กดให้ทำงาน
+      if (Date.now() - lastAutoPress > 3000 && C.setAuto(true)) { lastAutoPress = Date.now(); C.say('เปิดออโต้ในเกม'); return; }
+      if (!C.apBtn()) return C.say('หาปุ่มออโต้ของเกมไม่เจอ');
+      C.say(isLeader ? `ออโต้กำลังสู้ ${label(ctx.st.mission || codeFor(ctx.cfg.kidLv))} รอจบด่าน…` : 'ออโต้กำลังสู้ รอจบด่าน…');
     }
     async function leaderStep() {
       const g = G(), pl = g?.place;

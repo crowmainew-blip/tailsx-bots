@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX พาเวล 2 ตัว
 // @namespace    tailsx-powerlevel
-// @version      1.01
+// @version      1.02
 // @description  หัวหน้า: กลับกิลด์ → สร้างห้องตามเวลตัวเด็ก (21-33 → 4/3 · 34-43 → 6/4 · 44+ → 8/2) → เชิญ → Start → ออโต้ → จบกดกลับกิลด์ · ตัวเด็ก: รับเชิญ → พร้อม → จบกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -353,6 +353,7 @@
   const kids = () => (G()?.room?.players || []).filter(p => p.slot !== 0 && p.team >= 0);
   const kidLvInRoom = () => { const ks = kids().filter(p => p.lv > 0); return ks.length ? Math.min(...ks.map(p => +p.lv)) : 0; };
   const setKidLv = lv => { if (lv && lv !== cfg.kidLv) { cfg.kidLv = lv; LS('kidLv', String(lv)); } };
+  let apState = {}; try { T12.events?.on?.('autoplay', st2 => { apState = st2 || {}; }); } catch (e) {}
   let lastInvite = 0, invited = 0, retryAt = 0, lastAuto = 0, cdSince = 0, createdAt = 0;
 
   async function pressGuild() {
@@ -423,10 +424,12 @@
     if ([...document.querySelectorAll('.cg-ret')].some(e => e.isConnected)) { say('จบด่าน → กดกลับกิลด์'); return pressGuild(); }
     if (isLeader) {
       try { const want = cfg.kid.trim().toLowerCase(); if (want) { const A = G()?.actors, arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); setKidLv(+(k?.level ?? k?.lv ?? 0)); } } catch (e) {}
-      const auto = $('.ap-auto'); if (auto && !auto.classList.contains('on') && Date.now() - lastAuto > 3000) { lastAuto = Date.now(); press(auto); return say('เปิดออโต้ในเกม'); }
-      return say(`ออโต้กำลังสู้ ${label(st.mission || codeFor(cfg.kidLv))} รอจบด่าน…`);
     }
-    say('อยู่ในด่าน รอจบ…');
+    // เปิดออโต้ของเกม (ทั้งหัวหน้าและเด็ก): ปุ่มปิดอยู่ หรือออโต้โดนพัก (แตะจอ) → กดให้ทำงาน
+    const auto = document.querySelector('.ap-auto');
+    if (auto && (!auto.classList.contains('on') || apState.paused) && Date.now() - lastAuto > 3000) { lastAuto = Date.now(); auto.click(); return say(apState.paused ? 'ออโต้โดนพัก → กดให้ทำต่อ' : 'เปิดออโต้ในเกม'); }
+    if (!auto) return say('หาปุ่มออโต้ของเกมไม่เจอ');
+    say(isLeader ? `ออโต้กำลังสู้ ${label(st.mission || codeFor(cfg.kidLv))} รอจบด่าน…` : 'ออโต้กำลังสู้ รอจบด่าน…');
   }
   async function leaderStep() {
     const pl = G()?.place; if (!pl) return say('รอเกมโหลด…');
