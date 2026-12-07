@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX พาเวล 2 ตัว
 // @namespace    tailsx-powerlevel
-// @version      1.0
+// @version      1.01
 // @description  หัวหน้า: กลับกิลด์ → สร้างห้องตามเวลตัวเด็ก (21-33 → 4/3 · 34-43 → 6/4 · 44+ → 8/2) → เชิญ → Start → ออโต้ → จบกดกลับกิลด์ · ตัวเด็ก: รับเชิญ → พร้อม → จบกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -381,7 +381,9 @@
     say(picked ? `ชวนตัวเด็กแล้ว ${picked} ตัว` : (want ? `ไม่เจอ ${cfg.kid} ในเพื่อนออนไลน์` : 'ไม่มีเพื่อนออนไลน์ให้ชวน'));
   }
   async function cancelRoom(why) {
-    say(why + ' → ยกเลิกห้อง สร้างใหม่');
+    say(why + ' → เตะเด็กออกก่อน แล้วยกเลิกห้อง สร้างใหม่');
+    for (const k of kids()) { try { T12.net.send({ t: 'mKick', id: k.id }); } catch (e) {} await sleep(300); }
+    await waitFor(() => !kids().length, 3000);
     const b = byText(['ยกเลิก', 'Cancel']); if (b) press(b);
     await waitFor(() => !G()?.room, 5000); await sleep(800);
   }
@@ -422,7 +424,7 @@
     if (isLeader) {
       try { const want = cfg.kid.trim().toLowerCase(); if (want) { const A = G()?.actors, arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); setKidLv(+(k?.level ?? k?.lv ?? 0)); } } catch (e) {}
       const auto = $('.ap-auto'); if (auto && !auto.classList.contains('on') && Date.now() - lastAuto > 3000) { lastAuto = Date.now(); press(auto); return say('เปิดออโต้ในเกม'); }
-      return say(`ออโต้กำลังสู้ ${label(st.mission)} รอจบด่าน…`);
+      return say(`ออโต้กำลังสู้ ${label(st.mission || codeFor(cfg.kidLv))} รอจบด่าน…`);
     }
     say('อยู่ในด่าน รอจบ…');
   }
@@ -436,6 +438,8 @@
   async function kidStep() {
     const pl = G()?.place; if (!pl) return say('รอเกมโหลด…');
     if (pl.kind === 'mission') return inMission(false);
+    { const r0 = G().room, myId = G()?.char?.id ?? G()?.me?.id, mine = r0?.players?.find(p => p.id === myId);
+      if (r0 && r0.state === 'open' && mine && mine.slot === 0) { const c = byText(['ยกเลิก', 'Cancel']); if (c) { press(c); say('หัวหน้าออกจากห้องไปแล้ว → ออกจากห้อง รอเชิญใหม่'); await sleep(1500); return; } } }
     const ld = cfg.leader.trim().toLowerCase(), acc = $('[data-testid=ri-accept]');
     if (acc) { const txt = (acc.closest('.ri-popup')?.innerText || '').toLowerCase(); if (!ld || txt.includes(ld)) { press(acc); say('รับคำเชิญ'); await sleep(1500); return; } }
     const rb = byText(['พร้อม', 'Ready', 'READY!']) || [...document.querySelectorAll('.seat-badge')].find(b => vis(b) && b.tagName === 'BUTTON');

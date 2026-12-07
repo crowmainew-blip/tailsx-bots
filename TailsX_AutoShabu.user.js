@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.10
+// @version      1.11
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.10';
+  const VERSION = 'อัตโนมัติ 1.11';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.10';
+  const VERSION = 'อัตโนมัติ 1.11';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -3416,7 +3416,9 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       return picked;
     }
     async function cancelRoom(why) {
-      C.say(why + ' → ยกเลิกห้อง สร้างใหม่');
+      C.say(why + ' → เตะเด็กออกก่อน แล้วยกเลิกห้อง สร้างใหม่');
+      for (const k of kids()) { C.send({ t: 'mKick', id: k.id }); await sleep(300); }
+      await C.waitFor(() => !kids().length, 3000);
       const b = byText(['ยกเลิก', 'Cancel']); if (b) press(b); else C.send({ t: 'mLeave' });
       await C.waitFor(() => !G()?.room, 5000); await sleep(800);
     }
@@ -3482,7 +3484,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         try { const want = String(ctx.cfg.kid || '').trim().toLowerCase(); if (want) { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); const lv = +(k?.level ?? k?.lv ?? 0); if (lv && lv !== +ctx.cfg.kidLv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); } } } catch (e) {}
         const auto = $('.ap-auto');
         if (auto && !auto.classList.contains('on') && Date.now() - lastAutoPress > 3000) { lastAutoPress = Date.now(); press(auto); C.say('เปิดออโต้ในเกม'); return; }
-        return C.say(`ออโต้กำลังสู้ ${label(ctx.st.mission)} รอจบด่าน…`);
+        return C.say(`ออโต้กำลังสู้ ${label(ctx.st.mission || codeFor(ctx.cfg.kidLv))} รอจบด่าน…`);
       }
       C.say('อยู่ในด่าน รอจบ…');
     }
@@ -3499,6 +3501,8 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       const g = G(), pl = g?.place;
       if (!g || !pl) return C.say('รอเกมโหลด…');
       if (pl.kind === 'mission') return endOrAuto(false);
+      { const r0 = g.room, myId = g.char?.id ?? g.me?.id, mine = r0?.players?.find(p => p.id === myId);
+        if (r0 && r0.state === 'open' && mine && mine.slot === 0) { const c = byText(['ยกเลิก', 'Cancel']); if (c) { press(c); C.say('หัวหน้าออกจากห้องไปแล้ว → ออกจากห้อง รอเชิญใหม่'); await sleep(1500); return; } } }
       const leader = String(ctx.cfg.leader || '').trim().toLowerCase();
       const acc = $('[data-testid=ri-accept]');
       if (acc) {
