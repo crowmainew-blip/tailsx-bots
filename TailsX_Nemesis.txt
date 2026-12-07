@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.47
+// @version      0.48
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1236,7 +1236,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // ---------- เก็บแร่ตอนจบด่าน: Meteorite (m_spm7) แย่งกันกด → ส่ง lootPick ทันทีที่หมดเวลาหน่วง แล้วรัวซ้ำจนได้ผล ----------
     const T = window.__tn || (window.__tn = {}); if (T.LOOT) return;
     const H = window.__12t?.netHandlers, net = window.__12t?.net; if (!H || !net) return;
-    const LT = T.LOOT = { want: ['m_spm7'], on: true, lead: 0, gap: 60, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
+    const LT = T.LOOT = { want: ['m_spm7'], on: true, lead: 0, frontLead: 150, gap: 60, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
     try { LT.log = JSON.parse(localStorage.getItem('tn.lootlog') || '[]'); } catch (e) {}
     // ส่งตรง (ไม่ผ่านตัวกั้น)
     const rawSend = net.send.bind(net);
@@ -1262,7 +1262,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       if (!job.pend && Date.now() >= (job.pauseUntil || 0) && job.q.length) { job.pend = { slot: job.q[0], at: Date.now() }; send({ t: 'lootPick', id: job.id, slot: job.q[0] }); }
       if (!job.q.length) { job.done = true; return; }
       const late = Date.now() - (job.t0 + job.open) > 1200;
-      setTimeout(() => fire(job), late ? 120 : LT.gap);
+      setTimeout(() => fire(job), late ? 120 : (job.gap || LT.gap));
     }
     const oEnd = H.missionEnd;
     H.missionEnd = function (m) {
@@ -1281,7 +1281,10 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
             const open = ((m.ok ? 7 : 5) + (Number(L.delay) || 0)) * 1000;
             // เริ่มยิงก่อนหน้าเก็บของเปิด 0.3 วิ แล้วรัวทุก 90ms จนเซิร์ฟรับ → ได้ทันทีที่เซิร์ฟเปิดให้เก็บ (ช่องท้ายก่อน)
             // เริ่มกดแทบทันทีที่หน้าเก็บของเปิด (0–0.03 วิ) แล้วรัวทุก 60ms
-            const wait = Math.max(0, open - LT.lead + Math.random() * 30);
+            // แร่อยู่ช่องหน้า (ช่อง 1–2) = ทุกคนแย่งช่องนี้ก่อน → เริ่มยิงก่อนหน้าเก็บของเปิด 0.15 วิ แล้วรัวถี่ขึ้น (ส่งก่อนเปิดเซิร์ฟตีกลับเฉย ๆ ไม่เสียอะไร)
+            const front = Math.min(...q) <= 1;
+            job.gap = front ? 40 : LT.gap;
+            const wait = Math.max(0, open - (front ? LT.frontLead : LT.lead) + Math.random() * 30);
             job.open = open; job.until = Date.now() + wait + LT.span;
             setTimeout(() => fire(job), wait);
             try { T.api?.say?.('⛏️ เจอแร่ Meteorite ' + slots.length + ' ช่อง → รอ ' + (wait / 1000).toFixed(1) + ' วิ แล้วกด'); } catch (e) {}
@@ -1540,7 +1543,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     box.querySelector('#tf-pm').textContent = potMsg;
     box.querySelector('#tf-n').textContent = `ด่าน ${st.runs} · ฮีล ${st.heals || 0} · บัฟ ${st.buffs || 0}`;
     const cl = G()?.char?.cls; const CN = { sheep: '🐑 แกะ', mole: '🐹 ตุ่น', chameleon: '🦎 กิ้งก่า' };
-    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?') + ' · v0.47';
+    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?') + ' · v0.48';
   }
   setInterval(draw, 700); draw();
 
