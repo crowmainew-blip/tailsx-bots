@@ -1,5 +1,7 @@
 https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_AllInOne.user.js
+https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_AutoShabu.user.js
 https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_Follower_Sheep.user.js
 https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_Nemesis.user.js
+https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_PowerLevel.user.js
 https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_Shabu.user.js
 https://raw.githubusercontent.com/crowmainew-blip/tailsx-bots/main/TailsX_TabStatus.user.js

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX พาเวล 2 ตัว
 // @namespace    tailsx-powerlevel
-// @version      1.02
+// @version      1.04
 // @description  หัวหน้า: กลับกิลด์ → สร้างห้องตามเวลตัวเด็ก (21-33 → 4/3 · 34-43 → 6/4 · 44+ → 8/2) → เชิญ → Start → ออโต้ → จบกดกลับกิลด์ · ตัวเด็ก: รับเชิญ → พร้อม → จบกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -350,6 +350,8 @@
   const inGuild = () => /^G3[01]_/.test(G()?.place?.map?.meta?.scene || '');
   const codeFor = lv => (+lv >= cfg.lv82 ? 802 : +lv >= cfg.lv64 ? 604 : 403);
   const label = c => ({ 403: '4/3', 604: '6/4', 802: '8/2' }[c] || String(c));
+  // ชื่อตัวเด็กหลายตัว คั่นด้วย , (เช่น ตุ่นระเบิด, แกะน้อย) — เลือกด่านตามเวลตัวที่ต่ำสุด ไม่เตะตัวที่เวลเกิน
+  const kidNames = () => String(cfg.kid || '').split(/[,،\n]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
   const kids = () => (G()?.room?.players || []).filter(p => p.slot !== 0 && p.team >= 0);
   const kidLvInRoom = () => { const ks = kids().filter(p => p.lv > 0); return ks.length ? Math.min(...ks.map(p => +p.lv)) : 0; };
   const setKidLv = lv => { if (lv && lv !== cfg.kidLv) { cfg.kidLv = lv; LS('kidLv', String(lv)); } };
@@ -368,10 +370,10 @@
     const btn = $('[data-testid=room-invite]'); if (!btn) return say('ไม่เจอปุ่มชวนเพื่อน');
     press(btn);
     const list = await waitFor(() => { const l = document.querySelector('[data-testid=ri-list]'); return l && (l.querySelector('[data-testid=ri-pick]') || l.querySelector('.trc-empty') && !/โหลด|Loading/.test(l.innerText)) ? l : null; }, 4000);
-    let picked = 0; const want = cfg.kid.trim().toLowerCase();
+    let picked = 0; const names = kidNames(), want = names.join(', ');
     if (list) {
       await sleep(200);
-      for (const lab of list.querySelectorAll('[data-testid=ri-pick]')) { const cb = lab.querySelector('input[type=checkbox]'); if (!cb || cb.disabled || cb.checked) continue; if (want && !(lab.innerText || '').toLowerCase().includes(want)) continue; cb.click(); picked++; }
+      for (const lab of list.querySelectorAll('[data-testid=ri-pick]')) { const cb = lab.querySelector('input[type=checkbox]'); if (!cb || cb.disabled || cb.checked) continue; if (names.length && !names.some(n => (lab.innerText || '').toLowerCase().includes(n))) continue; cb.click(); picked++; }
       if (picked) { press($('[data-testid=ri-send]')); await waitFor(() => document.querySelector('[data-testid=ri-result]'), 4000); }
     }
     const result = document.querySelector('[data-testid=ri-result]')?.innerText || '';
@@ -423,7 +425,7 @@
     const sk = $('button.talk-skip'); if (sk && !sk.classList.contains('voted')) { press(sk); return say('กดข้ามบทพูด'); } if (sk) return;
     if ([...document.querySelectorAll('.cg-ret')].some(e => e.isConnected)) { say('จบด่าน → กดกลับกิลด์'); return pressGuild(); }
     if (isLeader) {
-      try { const want = cfg.kid.trim().toLowerCase(); if (want) { const A = G()?.actors, arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); setKidLv(+(k?.level ?? k?.lv ?? 0)); } } catch (e) {}
+      try { const names = kidNames(); if (names.length) { const A = G()?.actors, arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const lvs = arr.filter(a => a?.kind === 'player' && names.includes((a.name || '').toLowerCase())).map(a => +(a.level ?? a.lv ?? 0)).filter(Boolean); if (lvs.length) setKidLv(Math.min(...lvs)); } } catch (e) {}
     }
     // เปิดออโต้ของเกม (ทั้งหัวหน้าและเด็ก): ปุ่มปิดอยู่ หรือออโต้โดนพัก (แตะจอ) → กดให้ทำงาน
     const auto = document.querySelector('.ap-auto');
@@ -475,11 +477,14 @@
   const inp = (k, w, t = 'text') => `<input data-k="${k}" type="${t}" style="width:${w}px;font:11px sans-serif;background:#1b1b24;color:#fff;border:1px solid #445;border-radius:4px;padding:1px 3px">`;
   box.innerHTML = `<div style="font-weight:bold;cursor:move" data-h>🎓 TailsX พาเวล 2 ตัว <span data-min style="float:right;cursor:pointer">–</span></div><div data-b>
     <div style="margin:4px 0"><select data-k="role" style="font:11px sans-serif;background:#222;color:#fff;border:1px solid #555;border-radius:4px"><option value="leader">หัวหน้า (สร้างห้อง+เชิญ+ออโต้)</option><option value="friend">ตัวเด็ก (รับเชิญ+พร้อม)</option></select></div>
-    <div data-r="leader" style="line-height:1.9">ชื่อตัวเด็ก ${inp('kid', 100)}<br>เวลเด็ก ${inp('kidLv', 38, 'number')} · 6/4 ตั้งแต่ ${inp('lv64', 32, 'number')} · 8/2 ตั้งแต่ ${inp('lv82', 32, 'number')}</div>
+    <div data-r="leader" style="line-height:1.9">ชื่อตัวเด็ก ${inp('kid', 150)}<br><span style="color:#9ab;font-size:10px">หลายตัวคั่นด้วย , · ด่านเลือกตามเวลตัวต่ำสุด</span><br>เวลเด็ก ${inp('kidLv', 38, 'number')} · 6/4 ตั้งแต่ ${inp('lv64', 32, 'number')} · 8/2 ตั้งแต่ ${inp('lv82', 32, 'number')}</div>
     <div data-r="friend" style="line-height:1.9">รับเชิญเฉพาะหัวหน้า ${inp('leader', 100)}</div>
     <button data-go style="width:100%;margin:4px 0;padding:4px;border-radius:5px;border:1px solid #556;color:#fff;cursor:pointer"></button>
     <div data-s style="color:#cde"></div><div data-i style="color:#9ab;font-size:11px"></div></div>`;
-  (document.body || document.documentElement).appendChild(box);
+  // ใส่ไว้ในเลเยอร์ gp-ring เดียวกับบอทตัวอื่น → ต่อจอย (MSI Claw) แล้วจอยยังเดินได้ปกติ หน้าต่างไม่บังการคุม
+  window.__txL = window.__txL || (() => { let w = document.getElementById('tx-bot-layer'); if (!w || !w.isConnected) { w = document.createElement('div'); w.id = 'tx-bot-layer'; w.className = 'gp-ring'; w.style.cssText = 'display:contents;pointer-events:auto'; document.body.appendChild(w); } return w; });
+  window.__txL().appendChild(box);
+  setInterval(() => { try { if (!box.isConnected || box.parentNode?.id !== 'tx-bot-layer') window.__txL().appendChild(box); } catch (e) {} }, 3000);
   box.addEventListener('pointerdown', e => e.stopPropagation()); box.addEventListener('keydown', e => e.stopPropagation());
   box.querySelectorAll('[data-k]').forEach(el => { const k = el.dataset.k; el.value = cfg[k]; el.onchange = () => { cfg[k] = el.type === 'number' ? (+el.value || 0) : el.value; LS(k, String(cfg[k])); draw(); }; });
   box.querySelector('[data-go]').onclick = () => { cfg.on = !cfg.on; LS('on', cfg.on ? '1' : '0'); say(cfg.on ? 'เริ่ม…' : 'หยุดอยู่'); draw(); };

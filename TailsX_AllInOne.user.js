@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX บอทรวม (All-in-One)
 // @namespace    tailsx-aio
-// @version      4.33
+// @version      4.34
 // @description  บอทรวมทุกด่านในกล่องเดียว: 1/5 · 4/2 · 8/2 · พาเวล · 13/6 · 15/6 · กล่อง · ลัคกี้ · ดึงของ · บันทึก + ระบบเดินข้ามแมพ
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -13,7 +13,7 @@
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = '4.33';
+  const VERSION = '4.34';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1411,6 +1411,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     const inGuildScene = () => /^G3[01]_/.test(G()?.place?.map?.meta?.scene || '');
     const codeFor = lv => { const c = ctx.cfg; lv = +lv || 0; return lv >= (+c.lv82 || 44) ? 802 : lv >= (+c.lv64 || 34) ? 604 : 403; };
     const label = code => ({ 403: '4/3', 604: '6/4', 802: '8/2' }[code] || String(code));
+    const kidNames = () => String(ctx?.cfg?.kid || '').split(/[,،\n]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
     const kids = () => (G()?.room?.players || []).filter(p => p.slot !== 0 && p.team >= 0);
     // เวลเด็กที่ต่ำสุดในห้อง (ถ้ามีหลายตัว เอาตัวต่ำสุดเป็นหลัก กันเลือกด่านเกินเวล)
     const kidLvInRoom = () => { const ks = kids().filter(p => p.lv > 0); return ks.length ? Math.min(...ks.map(p => +p.lv)) : 0; };
@@ -1421,12 +1422,12 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       press(btn);
       const list = await C.waitFor(() => { const l = document.querySelector('[data-testid=ri-list]'); return l && (l.querySelector('[data-testid=ri-pick]') || l.querySelector('.trc-empty') && !/โหลด|Loading/.test(l.innerText)) ? l : null; }, 4000);
       let picked = 0;
-      const want = String(ctx.cfg.kid || '').trim().toLowerCase();
+      const names = kidNames(), want = names.join(', ');
       if (list) {
         await sleep(200);
         for (const lab of list.querySelectorAll('[data-testid=ri-pick]')) {
           const cb = lab.querySelector('input[type=checkbox]'); if (!cb || cb.disabled || cb.checked) continue;
-          if (want && !(lab.innerText || '').toLowerCase().includes(want)) continue;   // ตั้งชื่อเด็กไว้ → ชวนเฉพาะตัวนั้น
+          if (names.length && !names.some(n => (lab.innerText || '').toLowerCase().includes(n))) continue;   // ตั้งชื่อเด็กไว้ → ชวนเฉพาะตัวที่ระบุ
           cb.click(); picked++;
         }
         if (picked) { press($('[data-testid=ri-send]')); await C.waitFor(() => document.querySelector('[data-testid=ri-result]'), 4000); }
@@ -1508,7 +1509,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       if (C.fixPause()) return;
       if (isLeader) {
         // จดเวลเด็กระหว่างด่าน (เวลอัปในด่าน) จากตัวละครในฉาก
-        try { const want = String(ctx.cfg.kid || '').trim().toLowerCase(); if (want) { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const k = arr.find(a => a?.kind === 'player' && (a.name || '').toLowerCase() === want); const lv = +(k?.level ?? k?.lv ?? 0); if (lv && lv !== +ctx.cfg.kidLv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); } } } catch (e) {}
+        try { const names = kidNames(); if (names.length) { const A = G()?.actors; const arr = A instanceof Map ? [...A.values()] : Object.values(A || {}); const lvs = arr.filter(a => a?.kind === 'player' && names.includes((a.name || '').toLowerCase())).map(a => +(a.level ?? a.lv ?? 0)).filter(Boolean); const lv = lvs.length ? Math.min(...lvs) : 0; if (lv && lv !== +ctx.cfg.kidLv) { ctx.cfg.kidLv = lv; ctx.saveCfg(); C.ls('pwl.kidLv', String(lv)); } } } catch (e) {}
       }
       // เปิดออโต้ของเกม (ทั้งหัวหน้าและเด็ก) — ปิดอยู่หรือโดนพักก็กดให้ทำงาน
       if (Date.now() - lastAutoPress > 3000 && C.setAuto(true)) { lastAutoPress = Date.now(); C.say('เปิดออโต้ในเกม'); return; }
@@ -1566,7 +1567,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       blank: () => ({ runs: 0, wins: 0, losses: 0, mission: 0 }),
       settings: c => c.role === 'friend'
         ? `<label>รับเชิญเฉพาะหัวหน้าชื่อ <input data-c="leader" placeholder="ว่าง = รับทุกคน" style="width:110px"></label><div style="color:#9ab;font-size:11px">จบด่านกดกลับกิลด์เอง</div>`
-        : `<label>ชื่อตัวเด็ก <input data-c="kid" placeholder="ว่าง = ชวนทุกคน" style="width:110px"></label><br><label>เวลเด็กล่าสุด <input data-c="kidLv" type="number" style="width:46px"></label> <span style="color:#9ab;font-size:11px">(อัปเดตเองจากในห้อง)</span><br><label>เวล <input data-c="lv64" type="number" style="width:40px"> ขึ้นไป → 6/4</label> · <label>เวล <input data-c="lv82" type="number" style="width:40px"> ขึ้นไป → 8/2</label><div style="color:#9ab;font-size:11px">ต่ำกว่านั้น → 4/3 · ทุกรอบกลับกิลด์แล้วคีใหม่</div>`,
+        : `<label>ชื่อตัวเด็ก <input data-c="kid" placeholder="หลายตัวคั่นด้วย , · ว่าง = ชวนทุกคน" style="width:160px"></label><br><label>เวลเด็กล่าสุด <input data-c="kidLv" type="number" style="width:46px"></label> <span style="color:#9ab;font-size:11px">(อัปเดตเองจากในห้อง)</span><br><label>เวล <input data-c="lv64" type="number" style="width:40px"> ขึ้นไป → 6/4</label> · <label>เวล <input data-c="lv82" type="number" style="width:40px"> ขึ้นไป → 8/2</label><div style="color:#9ab;font-size:11px">ต่ำกว่านั้น → 4/3 · ทุกรอบกลับกิลด์แล้วคีใหม่</div>`,
       attach(c) { if (!ctx) ctx = c; const v = +C.ls('pwl.kidLv'); if (v && !(+c.cfg.kidLv > v)) c.cfg.kidLv = v; },
       start(c) { ctx = c; const v = +C.ls('pwl.kidLv'); if (v) c.cfg.kidLv = Math.max(+c.cfg.kidLv || 0, v); lastInvite = 0; invited = 0; retryAt = 0; cdSince = 0; return null; },
       step: () => ctx.cfg.role === 'friend' ? kidStep() : leaderStep(),
