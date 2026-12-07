@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เคลียร์จดหมาย
 // @namespace    tailsx-mailclean
-// @version      1.0
+// @version      1.1
 // @description  ไปตู้จดหมายในกิลด์ → กดรับทั้งหมด → ขายของที่ติ๊กว่าเป็นขยะที่ Linlin → วนจนตู้ว่าง (ของเดิมในกระเป๋า/ของไม่ได้ติ๊ก ไม่ขาย)
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -105,6 +105,7 @@
     } catch (e) { say('พัง: ' + (e.message || e)); }
     finally { S.on = false; S.stop = false; draw(); }
   }
+  S.run = run; // ให้ TailsX Hub สั่งเริ่มได้
   async function peekMail() {
     say('เปิดดูของในจดหมาย…');
     let r; try { r = await T.net.request({ t: 'mailList' }, ['mailList', 'error']); } catch (e) { r = null; }
@@ -128,7 +129,7 @@
   function draw() {
     if (!box.isConnected) window.__txL().appendChild(box);
     const B = (t, a, x = '') => `<button data-a="${a}" style="background:#1a2332;border:1px solid #2e3d55;color:#e8eef7;border-radius:7px;padding:3px 8px;cursor:pointer;${x}">${t}</button>`;
-    let h = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1">📬 เคลียร์จดหมาย v1.0</b>${B(mini ? '▾' : '▴', 'mini')}</div>`;
+    let h = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1">📬 เคลียร์จดหมาย v1.1</b>${B(mini ? '▾' : '▴', 'mini')}</div>`;
     h += `<div style="margin:6px 0;color:#9fb3cc">${esc(S.status)}</div>`;
     if (!mini) {
       h += `<div style="display:flex;gap:6px;margin-bottom:6px">${S.on ? B('⏹ หยุด', 'stop', 'border-color:#7a2a38') : B('▶ เริ่ม (รับทั้งหมด + ขายขยะ)', 'go', 'background:linear-gradient(135deg,#3f7cf0,#7a5cf0);border:0;flex:1')}</div>`;

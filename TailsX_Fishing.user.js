@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ตกปลา
 // @namespace    tailsx-fishing
-// @version      1.0
+// @version      1.1
 // @description  ยืนในวงจุดตกปลา → โยนเบ็ด → กดดึง → คุมเข็มในช่องเขียว → วนจนครบโควต้าวันนี้
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -61,6 +61,7 @@
     } catch (e) { say('พัง: ' + (e.message || e)); }
     finally { kd(false); S.on = false; S.stop = false; try { localStorage.removeItem(LS); } catch (e) {} draw(); }
   }
+  S.run = run; // ให้ TailsX Hub สั่งเริ่มได้
   // ---------- หน้าต่าง ----------
   window.__txL = window.__txL || (() => { let w = document.getElementById('tx-bot-layer'); if (!w || !w.isConnected) { w = document.createElement('div'); w.id = 'tx-bot-layer'; w.className = 'gp-ring'; w.style.cssText = 'display:contents;pointer-events:auto'; document.body.appendChild(w); } return w; });
   const box = document.createElement('div'); box.id = 'tx-fish';
@@ -70,7 +71,7 @@
   function draw() {
     if (!box.isConnected) window.__txL().appendChild(box);
     const B = (t, a, x = '') => `<button data-a="${a}" style="background:#1a2332;border:1px solid #2e3d55;color:#e8eef7;border-radius:7px;padding:4px 9px;cursor:pointer;${x}">${t}</button>`;
-    let h = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1">🎣 ตกปลา v1.0</b>${B(mini ? '▾' : '▴', 'mini')}</div><div style="margin:6px 0;color:#9fb3cc">${esc(S.status)}</div>`;
+    let h = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1">🎣 ตกปลา v1.1</b>${B(mini ? '▾' : '▴', 'mini')}</div><div style="margin:6px 0;color:#9fb3cc">${esc(S.status)}</div>`;
     if (!mini) {
       h += S.on ? B('⏹ หยุด', 'stop', 'width:100%;border-color:#7a2a38') : B('▶ เริ่มตกปลา', 'go', 'width:100%;background:linear-gradient(135deg,#3f7cf0,#7a5cf0);border:0');
       const g = Object.entries(S.got);
