@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.48
+// @version      0.50
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -1300,7 +1300,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         if (j && m && m.id === j.id && j.slots.includes(m.slot) && m.result != null && m.result !== 1) {
           j.res[m.slot] = m.result; j.pend = null;
           const qi = j.q.indexOf(m.slot);
-          if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); j.pauseUntil = Date.now() + 500 * Math.min(5, j.rows || 5) + 120; }
+          if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); j.pauseUntil = Date.now() + 600; j.gap = 120; } // เก็บได้แล้ว: เว้นแค่ 0.6 วิ (เดิม 2.6 วิ ช้าไป ก้อนถัดไปโดนแย่ง) แล้วยิงก้อนถัดไปทุก 0.12 วิ
           else { LT.lost++; j.q = j.q.filter(s => s !== m.slot); j.pauseUntil = 0; } // โดนแย่งแล้ว = ช่องนั้นหมด → ข้ามไปช่องถัดไปทันที ไม่ยิงซ้ำ
           if (!j.q.length) j.done = true; else if (m.result !== 2) setTimeout(() => fire(j), 0);
           save({ t: Date.now(), pick: m.slot, result: m.result, ms: Date.now() - j.t0, tries: j.n });
@@ -1543,7 +1543,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     box.querySelector('#tf-pm').textContent = potMsg;
     box.querySelector('#tf-n').textContent = `ด่าน ${st.runs} · ฮีล ${st.heals || 0} · บัฟ ${st.buffs || 0}`;
     const cl = G()?.char?.cls; const CN = { sheep: '🐑 แกะ', mole: '🐹 ตุ่น', chameleon: '🦎 กิ้งก่า' };
-    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?') + ' · v0.48';
+    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?') + ' · v0.50';
   }
   setInterval(draw, 700); draw();
 

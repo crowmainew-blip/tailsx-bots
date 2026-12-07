@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.15
+// @version      1.16
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = '1.15';
+  const VERSION = '1.16';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -791,7 +791,7 @@ const CDG={potion:0,tonic:0,food:0,...(window.__shabuCDG||{})};window.__shabuCDG
 if(!H.__v3icd){H.__v3icd=1;const o=H.itemCd;H.itemCd=m=>{try{if(m?.group)window.__shabuCDG[m.group]=now()+m.left*1000}catch(e){}return o(m)}}
 // เดินด้วยระบบเดินของเกม (แผนที่)
 const walkKey=k=>{const pl=document.querySelector('.am-view');if(!pl)return false;pl.setPointerCapture=()=>{};const el=document.createElement('i');el.dataset.walk=k;pl.appendChild(el);const o={bubbles:true,pointerId:9080,button:0,isPrimary:true,clientX:1,clientY:1};try{el.dispatchEvent(new PointerEvent('pointerdown',o));el.dispatchEvent(new PointerEvent('pointerup',o))}finally{el.remove()}return true};
-const walkPt=(x,z)=>{const g=G(),id='w3'+now()+Math.random();g.actors.set(id,{id,root:{position:{x,y:P3()?.y??0,z}}});try{walkKey('point:'+id)}finally{g.actors.delete(id)}};
+const walkPt=(x,z)=>{const g=G(),id='w3'+now()+Math.random();g.actors.set(id,{id,root:{position:{x,y:P3()?.y??0,z}}});try{walkKey('point:'+id)}finally{g.actors.delete(id)}};window.__shabuWalkPt=walkPt;
 const keyEv=(type,code,key,kc,mod={})=>document.dispatchEvent(new KeyboardEvent(type,{key,code,keyCode:kc,which:kc,bubbles:true,cancelable:true,...mod}));
 
 // ===================== บอทสู้ =====================
@@ -1559,7 +1559,7 @@ hub.t.set(window.__towerHub,{every:300,at:performance.now()+400,fn:async()=>{try
 const T=window.__12t,g=T.game,hub=window.__hub,F=window.__shabuF,H=T.netHandlers,now=()=>Date.now();
 for(const k of ['__chmHub','__chmBossHub'])if(window[k]){hub.t.delete(window[k]);window[k]=null}
 // กิ้งก่า = ตัวตี: ตัด Stride/ZeroShot (กดไม่ติดบ่อย ทำให้ค้างสถานะกดสกิลจนไม่ได้ตี) · สกิลกิ้งก่ากดได้เฉพาะตอนยืน/วิ่ง (ยกเว้น Immunity)
-if(F&&!F.__noStride){F.__noStride=1;const os=F.cast;F.cast=(c,why)=>{if(/chm_(leftStride|rightStride|zeroShot)/.test(c))return Promise.resolve(false);if(/^chm_/.test(c)&&!/immunity/.test(c)&&!['standby','run'].includes(g.me?.state?.actionState))return Promise.resolve(false);return os(c,why)}}
+if(F&&!F.__noStride){F.__noStride=1;const os=F.cast;F.cast=(c,why)=>{if(/chm_massShot/.test(c)&&now()-(window.__lockDodgeNow||0)<400)return os(c,why);if(/chm_(leftStride|rightStride|zeroShot)/.test(c))return Promise.resolve(false);if(/^chm_/.test(c)&&!/immunity/.test(c)&&!['standby','run'].includes(g.me?.state?.actionState))return Promise.resolve(false);return os(c,why)}}
 if(F&&!F.__jumpGuard){F.__jumpGuard=1;const oj=F.cast;F.cast=(c,why)=>{if(window.__noJump&&/chm_(leftStride|rightStride|massShot|zeroShot)/.test(c))return Promise.resolve(false);return oj(c,why)}}
 if(F&&!F.__clsGuard){F.__clsGuard=1;const oc=F.cast;F.cast=(c,why)=>{if(g.me?.cls==='chameleon'&&/^mol_/.test(c))return Promise.resolve(false);if(g.me?.cls==='mole'&&/^chm_/.test(c))return Promise.resolve(false);return oc(c,why)}}
 /* ระหว่างร่ายสกิล (บัฟ/อิมมูล/BloodBurn) หยุดตัวกดตีชั่วคราว ไม่งั้นเกมไม่รับปุ่ม */if(F&&!F.__pauseWrap){F.__pauseWrap=1;const op=F.cast;F.cast=async(c,why)=>{if(g.me?.cls==='chameleon')window.__atkPauseUntil=Date.now()+1600;try{return await op(c,why)}finally{if(!window.__strideBusy)window.__atkPauseUntil=0}}}
@@ -1581,6 +1581,21 @@ window.__chmN=window.__chmN||{};
 const space=()=>{const ev=t=>document.dispatchEvent(new KeyboardEvent(t,{key:' ',code:'Space',keyCode:32,which:32,bubbles:true,cancelable:true}));ev('keydown');hub.t.set(hub.id++,{fn:()=>ev('keyup'),at:performance.now()+60})};
 const cast=(c,why)=>{window.__chmAt=now();window.__chmN[c]=(window.__chmN[c]||0)+1;F.cast(c,why)};
 const inBoss=()=>[...g.actors.values()].some(a=>a&&/IceGod/.test(a.type||'')&&a.hp>0);
+// ล็อคขาจากบอส: บอสล็อคแล้วจะล็อคซ้ำ → ตอนล็อคเหลือ ≤1 วิ กดโดดหลบ (MassShot) แล้วเดินวนออกด้านข้าง (สลับซ้าย/ขวา) ห่างบอส
+if(window.__lockDodgeHub)hub.t.delete(window.__lockDodgeHub);window.__lockDodgeHub=hub.id++;hub.t.set(window.__lockDodgeHub,{every:100,at:performance.now()+500,fn:()=>{try{
+ if(!F||!F.on||F.dead||g.me?.cls!=='chameleon'||g.place?.kind!=='mission'||window.__noLockDodge)return;
+ const st=g.me.statuses||{},W=g.world?.status||{},nw=g.me.runtime?.ctx?.now?.();if(nw==null)return;
+ let left=null,key=null;for(const k in st){const s=st[k];if(!s||s.until==null)continue;if(!(W[k]?.lock||/root|bind|snare|lock|chain|trap/i.test(k)))continue;const l=s.until-nw;if(l>0&&(left==null||l<left)){left=l;key=k}}
+ if(left==null||left>1.05)return;
+ const tag=key+':'+Math.round(st[key].until*10);if(window.__lockDodgeTag===tag)return;
+ const p=g.me.root.position;let b=null,bd=1e9;for(const a of g.actors.values()){if(!a||a.kind!=='monster'||!(a.hp>0)||!a.root)continue;if(!((a.maxHp??0)>=3000||/IceGod|IceDemon|IceGuardian/.test(a.type||'')))continue;const d=Math.hypot(a.root.position.x-p.x,a.root.position.z-p.z);if(d<bd){bd=d;b=a}}
+ if(!b||bd>25)return;
+ window.__lockDodgeTag=tag;window.__lockDodgeNow=now();window.__lockDodgeN=(window.__lockDodgeN||0)+1;
+ if(F.isReady('chm_massShot1'))cast('chm_massShot1','โดดหลบ: ล็อคขาเหลือ '+left.toFixed(1)+' วิ ('+key+')');
+ const q=b.root.position,dx=p.x-q.x,dz=p.z-q.z,l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l,sd=(window.__lockSide=-(window.__lockSide||1));
+ const tx=p.x-uz*sd*5+ux*3,tz=p.z+ux*sd*5+uz*3;
+ hub.t.set(hub.id++,{at:performance.now()+Math.max(0,left)*1000+150,fn:()=>{try{const A=window.__shabuA;if(A){A.dodge={until:now()+1600,x:tx,z:tz};A.pauseUntil=Math.max(A.pauseUntil||0,now()+1600)}(window.__stairStepTo?(x,z)=>window.__stairStepTo(x,z,1400):(window.__shabuWalkPt||(()=>{})))(tx,tz)}catch(e){}}});
+}catch(e){}}});
 // กิ้งก่าชั้น 7: Papa Penguin คือเป้าที่ต้องฆ่าเปิดประตู (บอทเดิมของตุ่นสั่งไม่ไล่ตีในชั้น 7)
 if(F&&!F.__want7){F.__want7=F.want;F.want=(m,f)=>{if(f===7&&g.me?.cls==='chameleon'&&/IcePenguin3|Papa/i.test(m.n||m.a?.type||'')&&Math.abs(m.dy)<3)return true;return F.__want7(m,f)}}
 // IceDemon ยิงได้จริงเฉพาะระดับเดียวกันและไม่มีประตู/กำแพงกั้น
@@ -1986,7 +2001,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.15';
+  const VERSION = 'อัตโนมัติ 1.16';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -4474,7 +4489,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       const d = document.createElement('div'); d.className = 'tx-auto';
       d.style.cssText = 'font:11px sans-serif;margin:4px 0;color:#cde;border:1px solid #6a5a2a;border-radius:6px;padding:4px 5px;background:rgba(60,45,10,.35)';
       const inp = (k, w) => `<input data-bk="${k}" type="number" style="width:${w}px;font:11px sans-serif;background:#1b1b24;color:#fff;border:1px solid #445;border-radius:4px;padding:1px 3px">`;
-      d.innerHTML = `<div style="font-weight:bold;color:#ffd27a;margin-bottom:3px">🤖 ชาบู + 15/6 อัตโนมัติ <span style="color:#cba;font-weight:normal">v1.15</span></div>
+      d.innerHTML = `<div style="font-weight:bold;color:#ffd27a;margin-bottom:3px">🤖 ชาบู + 15/6 อัตโนมัติ <span style="color:#cba;font-weight:normal">v1.16</span></div>
         <div style="display:flex;gap:4px;align-items:center"><button data-bon style="font:11px sans-serif;padding:3px 8px;border-radius:5px;cursor:pointer;border:1px solid #556;color:#fff"></button><span data-bst style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#cdb"></span><span data-bcf style="cursor:pointer;color:#9ab">⚙</span></div>
         <div data-bcfg style="display:none;margin-top:3px;line-height:1.9">Gil ต่ำกว่า ${inp('low', 70)} → ไปฟาม 15/6<br>ฟามจนถึง ${inp('back', 78)} → กลับชาบู<br>ซื้อยา HP/MP ให้ครบ ${inp('pot', 40)} · Tonic AT/RT ${inp('ton', 44)}<br>ตั๋วหมด → เปิดลัคกี้จนได้ ${inp('keyBack', 36)} ใบ → กลับชาบู<br>กระเป๋าว่างน้อยกว่า ${inp('minFree', 32)} ช่อง → ฝากคลัง (ไม่ขาย)<br><span style="color:#e9b">ซื้อด้วย Gil เท่านั้น · ไม่ซื้อ Salve/ตั๋ว/ของ Jil · ลัคกี้ไม่ขายของเดิมในกระเป๋า · Salve หมดถอนจากคลัง</span></div>`;
       d.addEventListener('pointerdown', e => e.stopPropagation());
