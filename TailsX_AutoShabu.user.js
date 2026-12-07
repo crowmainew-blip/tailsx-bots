@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู+15/6 อัตโนมัติ
 // @namespace    tailsx-autoshabu
-// @version      1.13
+// @version      1.14
 // @description  เล่นเองทั้งหมด: ชาบูวน → ยาหมดซื้อด้วย Gil → Gil หมดไปฟาม 15/6 → ครบเป้ากลับชาบู → ตั๋วหมดไปเปิดลัคกี้ (ไม่ขายของเดิม) → ได้ตั๋วครบกลับชาบู
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -352,7 +352,7 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = 'อัตโนมัติ 1.13';
+  const VERSION = '1.14';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1986,7 +1986,7 @@ say('ระบบลูปพร้อม');
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = 'อัตโนมัติ 1.13';
+  const VERSION = 'อัตโนมัติ 1.14';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -4474,7 +4474,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       const d = document.createElement('div'); d.className = 'tx-auto';
       d.style.cssText = 'font:11px sans-serif;margin:4px 0;color:#cde;border:1px solid #6a5a2a;border-radius:6px;padding:4px 5px;background:rgba(60,45,10,.35)';
       const inp = (k, w) => `<input data-bk="${k}" type="number" style="width:${w}px;font:11px sans-serif;background:#1b1b24;color:#fff;border:1px solid #445;border-radius:4px;padding:1px 3px">`;
-      d.innerHTML = `<div style="font-weight:bold;color:#ffd27a;margin-bottom:3px">🤖 ชาบู + 15/6 อัตโนมัติ</div>
+      d.innerHTML = `<div style="font-weight:bold;color:#ffd27a;margin-bottom:3px">🤖 ชาบู + 15/6 อัตโนมัติ <span style="color:#cba;font-weight:normal">v1.14</span></div>
         <div style="display:flex;gap:4px;align-items:center"><button data-bon style="font:11px sans-serif;padding:3px 8px;border-radius:5px;cursor:pointer;border:1px solid #556;color:#fff"></button><span data-bst style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#cdb"></span><span data-bcf style="cursor:pointer;color:#9ab">⚙</span></div>
         <div data-bcfg style="display:none;margin-top:3px;line-height:1.9">Gil ต่ำกว่า ${inp('low', 70)} → ไปฟาม 15/6<br>ฟามจนถึง ${inp('back', 78)} → กลับชาบู<br>ซื้อยา HP/MP ให้ครบ ${inp('pot', 40)} · Tonic AT/RT ${inp('ton', 44)}<br>ตั๋วหมด → เปิดลัคกี้จนได้ ${inp('keyBack', 36)} ใบ → กลับชาบู<br>กระเป๋าว่างน้อยกว่า ${inp('minFree', 32)} ช่อง → ฝากคลัง (ไม่ขาย)<br><span style="color:#e9b">ซื้อด้วย Gil เท่านั้น · ไม่ซื้อ Salve/ตั๋ว/ของ Jil · ลัคกี้ไม่ขายของเดิมในกระเป๋า · Salve หมดถอนจากคลัง</span></div>`;
       d.addEventListener('pointerdown', e => e.stopPropagation());

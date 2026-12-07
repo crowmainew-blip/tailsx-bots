@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX พาเวล 2 ตัว
 // @namespace    tailsx-powerlevel
-// @version      1.04
+// @version      1.05
 // @description  หัวหน้า: กลับกิลด์ → สร้างห้องตามเวลตัวเด็ก (21-33 → 4/3 · 34-43 → 6/4 · 44+ → 8/2) → เชิญ → Start → ออโต้ → จบกดกลับกิลด์ · ตัวเด็ก: รับเชิญ → พร้อม → จบกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -475,7 +475,7 @@
   const box = document.createElement('div'); box.id = 'tx-pwl';
   box.style.cssText = 'position:fixed;top:60px;right:12px;z-index:2147483645;width:250px;font:12px sans-serif;color:#eef;background:rgba(18,20,32,.92);border:1px solid #5a6;border-radius:8px;padding:6px 8px';
   const inp = (k, w, t = 'text') => `<input data-k="${k}" type="${t}" style="width:${w}px;font:11px sans-serif;background:#1b1b24;color:#fff;border:1px solid #445;border-radius:4px;padding:1px 3px">`;
-  box.innerHTML = `<div style="font-weight:bold;cursor:move" data-h>🎓 TailsX พาเวล 2 ตัว <span data-min style="float:right;cursor:pointer">–</span></div><div data-b>
+  box.innerHTML = `<div style="font-weight:bold;cursor:move" data-h>🎓 TailsX พาเวล 2 ตัว <span style="color:#9ab;font-weight:normal">v1.05</span> <span data-min style="float:right;cursor:pointer">–</span></div><div data-b>
     <div style="margin:4px 0"><select data-k="role" style="font:11px sans-serif;background:#222;color:#fff;border:1px solid #555;border-radius:4px"><option value="leader">หัวหน้า (สร้างห้อง+เชิญ+ออโต้)</option><option value="friend">ตัวเด็ก (รับเชิญ+พร้อม)</option></select></div>
     <div data-r="leader" style="line-height:1.9">ชื่อตัวเด็ก ${inp('kid', 150)}<br><span style="color:#9ab;font-size:10px">หลายตัวคั่นด้วย , · ด่านเลือกตามเวลตัวต่ำสุด</span><br>เวลเด็ก ${inp('kidLv', 38, 'number')} · 6/4 ตั้งแต่ ${inp('lv64', 32, 'number')} · 8/2 ตั้งแต่ ${inp('lv82', 32, 'number')}</div>
     <div data-r="friend" style="line-height:1.9">รับเชิญเฉพาะหัวหน้า ${inp('leader', 100)}</div>

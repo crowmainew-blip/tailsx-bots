@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX บอทรวม (All-in-One)
 // @namespace    tailsx-aio
-// @version      4.34
+// @version      4.35
 // @description  บอทรวมทุกด่านในกล่องเดียว: 1/5 · 4/2 · 8/2 · พาเวล · 13/6 · 15/6 · กล่อง · ลัคกี้ · ดึงของ · บันทึก + ระบบเดินข้ามแมพ
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -13,7 +13,7 @@
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = '4.34';
+  const VERSION = '4.35';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน

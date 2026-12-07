@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX ชาบู (ตุ่น/กิ้งก่า)
 // @namespace    tailsx-shabu
-// @version      3.34-shabu
+// @version      3.35-shabu
 // @description  บอทชาบู Frozen Tower 972 ตุ่น/กิ้งก่า (แยกจากบอทรวม)
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -17,12 +17,12 @@ const __wt=(()=>{try{const m=new Map;let id=1;const w=new Worker(URL.createObjec
 const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?__wt.st:window.setTimeout.bind(window),clearInterval=__wt?__wt.cl:window.clearInterval.bind(window),clearTimeout=__wt?__wt.cl:window.clearTimeout.bind(window);
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1; // ลงบอทตระกูล AllInOne ได้ทีละตัว (บอทรวม/ชาบู/ลัคกี้)
-  const VERSION = '3.32';
+  const VERSION = '3.35';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
   // =====================================================================
-  const C = {};
+  const C = {}; window.__txC = C; // ให้สมองบอท (Brain) เรียกใช้ได้
   // ตัวเดินเวลาแบบ Worker: แท็บ/หน้าต่างถูกซ่อน (เช่นสลับไปแอปอื่น) setTimeout จะโดนเบราว์เซอร์หน่วงเหลือนาทีละครั้ง → บอทช้ามาก
   C.hub = () => { if (window.__hub) return window.__hub; try { const hub = { t: new Map(), id: 1 }; hub.run = () => { const n = performance.now(); if (n - (hub.lastRun || 0) < 12) return; hub.lastRun = n; for (const [k, v] of hub.t) { if (n >= v.at) { if (v.every) v.at = n + v.every; else hub.t.delete(k); try { v.fn(); } catch (e) {} } } }; const b = new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }); hub.worker = new Worker(URL.createObjectURL(b)); hub.worker.onmessage = () => hub.run(); window.__hub = hub; return hub; } catch (e) { return null; } };
   C.sleep = ms => new Promise(r => { const h = C.hub(); if (h) h.t.set(h.id++, { fn: r, at: performance.now() + ms }); else setTimeout(r, ms); });
@@ -53,7 +53,7 @@ const setInterval=__wt?__wt.si:window.setInterval.bind(window),setTimeout=__wt?_
 
   // ---- สถานะบอท (ตัวรันโมดูลเป็นคนตั้ง) ----
   let aliveFn = () => false;
-  C.alive = () => aliveFn();
+  C.alive = () => aliveFn() || !!window.__txForceAlive;
   C.curId = '';
   C.isCur = id => C.curId === id && C.alive();
   C.status = '';
@@ -1836,11 +1836,11 @@ say('ระบบลูปพร้อม');
   const inGuild = () => !!(G().char?.guild || G().char?.gid || window.__txGuildId);
   const guildScene = () => inGuild() ? 'G31_GuildPlain' : 'G30_NoGuild';
   async function metaOf(sc) { NV.metas = NV.metas || {}; if (NV.metas[sc]) return NV.metas[sc]; const m = G().world.maps[sc]; return (NV.metas[sc] = await (await fetch('/assets/' + m.meta)).json()); }
-  async function edges(sc) {
+  async function edges(sc, useLearn = true) {
     const m = await metaOf(base(sc)); const out = [];
     for (const it of m.interactables || []) if (it.script === 'ExitZone' && it.active !== false) {
       const sign = it.fields?.sign?.name, k = base(sc) + '|' + sign;
-      let to = LEARN[k] || FIX[k] || SIGN[sign]; if (!to) continue; if (to === 'GUILD') to = guildScene();
+      let to = (useLearn && LEARN[k]) || FIX[k] || SIGN[sign]; if (!to) continue; if (to === 'GUILD') to = guildScene();
       out.push({ to, sign, box: it.bounds, label: 'ประตู ' + sign });
     }
     return out;
@@ -1870,10 +1870,19 @@ say('ระบบลูปพร้อม');
     const sc0 = scene(); T12.net.send({ t: 'mInput', kind: 'transport', i: opt.i });
     await waitScene(sc0, 25000);
   }
-  async function route(from, to) {
+  async function bfs(from, to, useLearn) {
     const q = [[base(from), []]], seen = new Set([base(from)]);
-    while (q.length) { const [s, path] = q.shift(); if (s === base(to)) return path; for (const e of (await edges(s)).concat(await flyEdges(s))) if (!seen.has(e.to)) { seen.add(e.to); q.push([e.to, path.concat([{ from: s, ...e }])]); } }
+    while (q.length) { const [s, path] = q.shift(); if (s === base(to)) return path; for (const e of (await edges(s, useLearn)).concat(await flyEdges(s))) if (!seen.has(e.to)) { seen.add(e.to); q.push([e.to, path.concat([{ from: s, ...e }])]); } }
     return null;
+  }
+  async function route(from, to) {
+    let r = await bfs(from, to, true);
+    if (!r) {
+      // ทางที่จำไว้อาจผิด (เคยโดนวาร์ปแล้วจำผิด) → หาทางจากป้ายประตูอย่างเดียว แล้วลบที่จำผิดทิ้ง
+      r = await bfs(from, to, false);
+      if (r) { let n = 0; for (const e of r) { const k = base(e.from) + '|' + e.sign; if (LEARN[k] && LEARN[k] !== e.to) { delete LEARN[k]; n++; } } if (n) { try { localStorage.setItem('tx.navLearn', JSON.stringify(LEARN)); } catch (x) {} say(`🧹 ลบทางที่จำผิด ${n} จุด แล้วเดินตามป้ายประตูแทน`); } }
+    }
+    return r;
   }
   const waitScene = (sc0, ms = 20000) => new Promise((res, rej) => { const t0 = Date.now(); const iv = setInterval(() => { const s = scene(); if (s && base(s) !== base(sc0) && G()?.place?.ready !== false && pos()) { clearInterval(iv); setTimeout(() => res(s), 1200); } else if (Date.now() - t0 > ms) { clearInterval(iv); rej(new Error('ไม่ย้ายฉาก')); } }, 300); });
   async function goScene(target) {
@@ -1938,7 +1947,14 @@ say('ระบบลูปพร้อม');
       let k = k0;
       while (k > 0) {
         const n = Math.min(k, 99, Math.floor((G().char?.gil ?? 0) / row.price)); if (n <= 0) { NV.lowGil = true; say(`⚠️ Gil หมดระหว่างซื้อ ${id}`); break; }
-        try { await T12.net.request({ t: 'shopBuy', item: id, n }, ['shopBuy']); k -= n; got[id] = (got[id] || 0) + n; }
+        // กระเป๋าเต็ม → ซื้อได้แค่เติมกองเดิมให้ครบ 99 (ไม่งั้นเซิร์ฟไม่ตอบ แล้วบอทค้าง)
+        const room = freeSlots() > 0 ? 99 : (99 - (bagCount(id) % 99)) % 99;
+        if (room <= 0) { say(`⚠️ กระเป๋าเต็ม ซื้อ ${id} ต่อไม่ได้`); break; }
+        const nn = Math.min(n, room);
+        try {
+          await Promise.race([T12.net.request({ t: 'shopBuy', item: id, n: nn }, ['shopBuy']), new Promise((_, rej) => setTimeout(() => rej(new Error('ร้านไม่ตอบ (กระเป๋าเต็ม?)')), 6000))]);
+          k -= nn; got[id] = (got[id] || 0) + nn;
+        }
         catch (e) { say(`⚠️ ซื้อ ${id} ไม่ได้: ${e.message || e.code || e}`); break; }
         await new Promise(r => setTimeout(r, 250));
       }

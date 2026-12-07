@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX เนเมซิส 3 ตัว (ตุ่น · แกะ · กิ้งก่า)
 // @namespace    tailsx-nemesis
-// @version      0.43
+// @version      0.45
 // @description  ลูกน้อง: รับคำเชิญ → เข้าห้อง → กดพร้อม → ในด่านเดินตามหัวตี้ทุกก้าว (แกะคอยกางปีกกันสถานะ) → จบด่านกดกลับกิลด์
 // @match        https://play.tailsxlab.com/*
 // @run-at       document-idle
@@ -255,7 +255,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     return ok || was;
   }
 
-  const cfg = { on: ls('on') === '1', leader: ls('leader') || '', wing: ls('wing') !== '0', pots: ls('pots') !== '0', revive: ls('revive') !== '0', buff: ls('buff') !== '0', heal: ls('heal') !== '0', dodge: ls('dodge') !== '0', ret: ls('ret') || 'guild', mode: ls('mode') || 'follow', lobby: ls('lobby') || 'join', host: ls('host') || '', team: ls('team') || '', mis: ls('mis') || '947', atk: ls('atk') !== '0', pacify: ls('pacify') !== '0' };
+  const cfg = { on: ls('on') === '1', leader: ls('leader') || '', wing: ls('wing') !== '0', pots: ls('pots') !== '0', revive: ls('revive') !== '0', buff: ls('buff') !== '0', heal: ls('heal') !== '0', dodge: ls('dodge') !== '0', ret: ls('ret') || 'guild', mode: ls('mode') || 'follow', lobby: ls('lobby') || 'join', host: ls('host') || '', team: ls('team') || '', mis: ls('mis') || '947', mates: ls('mates') || '', kickWait: +(ls('kickWait') || 10), atk: ls('atk') !== '0', pacify: ls('pacify') !== '0' };
   const st = { status: 'หยุดอยู่', runs: 0, accepts: 0, wings: 0, uses: {} };
   const say = s => { st.status = s; };
 
@@ -1236,7 +1236,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // ---------- เก็บแร่ตอนจบด่าน: Meteorite (m_spm7) แย่งกันกด → ส่ง lootPick ทันทีที่หมดเวลาหน่วง แล้วรัวซ้ำจนได้ผล ----------
     const T = window.__tn || (window.__tn = {}); if (T.LOOT) return;
     const H = window.__12t?.netHandlers, net = window.__12t?.net; if (!H || !net) return;
-    const LT = T.LOOT = { want: ['m_spm7'], on: true, lead: 300, gap: 90, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
+    const LT = T.LOOT = { want: ['m_spm7'], on: true, lead: -90, gap: 90, span: 20000, log: [], got: 0, lost: 0, cur: null, errs: [] };
     try { LT.log = JSON.parse(localStorage.getItem('tn.lootlog') || '[]'); } catch (e) {}
     // ส่งตรง (ไม่ผ่านตัวกั้น)
     const rawSend = net.send.bind(net);
@@ -1280,7 +1280,8 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
             // หน้าจบด่าน: ผล 4 วิ → คะแนน 3 วิ (แพ้ 1 วิ) → หน้าเก็บของ แล้วต้องรออีก delay วิ ถึงกดได้ → เริ่มรัวก่อนนิดนึง
             const open = ((m.ok ? 7 : 5) + (Number(L.delay) || 0)) * 1000;
             // เริ่มยิงก่อนหน้าเก็บของเปิด 0.3 วิ แล้วรัวทุก 90ms จนเซิร์ฟรับ → ได้ทันทีที่เซิร์ฟเปิดให้เก็บ (ช่องท้ายก่อน)
-            const wait = Math.max(0, open - LT.lead);
+            // เริ่มกดหลังหน้าเก็บของเปิดนิดนึง (0.09–0.15 วิ) ให้คนอื่นเห็นของก่อน แต่ยังไวกว่าคนกดมือ
+            const wait = Math.max(0, open - LT.lead + Math.random() * 60);
             job.open = open; job.until = Date.now() + wait + LT.span;
             setTimeout(() => fire(job), wait);
             try { T.api?.say?.('⛏️ เจอแร่ Meteorite ' + slots.length + ' ช่อง → รอ ' + (wait / 1000).toFixed(1) + ' วิ แล้วกด'); } catch (e) {}
@@ -1327,7 +1328,12 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // ถ้าเรากลายเป็นหัวห้อง → ออกแล้วหาห้องใหม่
     const T = window.__tn; if (!T || T.JOIN) return;
     const G = () => window.__12t?.game, net = window.__12t?.net; if (!net) return;
-    const J = T.JOIN = { bl: new Map(), at: 0, joinedAt: 0, every: 1500, n: 0, busy: false, near: 2.6, walking: false };
+    const J = T.JOIN = { bl: new Map(), at: 0, joinedAt: 0, every: 1500, n: 0, busy: false, near: 2.6, walking: false, kickBl: new Map(), kickUntil: 0, last: null, selfLeaveAt: 0 };
+    const leave = () => { J.selfLeaveAt = Date.now(); net.send({ t: 'mLeave' }); };
+    // ตัวเราเอง (บอทหลายจอ): ชื่อที่ใส่ในช่อง "ตัวเรา" + ชื่อที่จอในเครื่องนี้จดไว้เอง → ไม่จอยห้องเดียวกัน
+    const mates = () => { const me = (G()?.char?.name || '').toLowerCase(); let auto = []; try { auto = JSON.parse(localStorage.getItem('tn.mateAuto') || '[]'); } catch (e) {} return [...new Set(String(T.cfg.mates || '').split(/[,،\n]+/).concat(auto).map(x => x.trim().toLowerCase()).filter(x => x && x !== me))]; };
+    setInterval(() => { try { const me = G()?.char?.name; if (!me) return; const a = JSON.parse(localStorage.getItem('tn.mateAuto') || '[]'); if (!a.includes(me)) { a.push(me); localStorage.setItem('tn.mateAuto', JSON.stringify(a.slice(-12))); } } catch (e) {} }, 10000);
+    const hasMate = room => { const ms = mates(); return ms.length && (room?.players || []).some(p => ms.includes(String(p.name || '').toLowerCase())); };
     const say = (...a) => { try { T.api.say(...a); } catch (e) {} };
     const mis = () => [Number(T.cfg.mis) || 947];
     // แพนด้าแดง (บอร์ดภารกิจ) ในแมพกิลด์
@@ -1370,18 +1376,26 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     async function tick() {
       const g = G(), cfg = T.cfg;
       if (!cfg.on || cfg.lobby !== 'join' || !g?.place) return;
-      if (g.place.kind === 'mission') { J.joinedAt = 0; return; }
+      if (g.place.kind === 'mission') { J.joinedAt = 0; J.last = null; return; }
       if (T.LOOT?.busy?.()) return;
       const now = Date.now(), me = g.char?.name;
       // ห้องค้างในเครื่อง (เรากดออกเองแล้วแต่เกมยังจำห้องไว้) → ถ้าไม่มีที่นั่งเรา หรือนับถอยหลังค้างเกิน 3 วิ → เช็กกับเซิร์ฟ
       let rm = g.room && g.room.id !== J.ghost && g.room.players?.some(x => x.name === me) ? g.room : null;
       if (rm && rm.state !== 'open') { if (!J.cdAt || J.cdRoom !== rm.id) { J.cdAt = now; J.cdRoom = rm.id; } if (now - J.cdAt > 3000) { J.cdAt = now; try { const r = await net.request({ t: 'mList' }, ['mList']); const x = (r?.rooms || []).find(y => y.id === rm.id); if (!x || !x.players?.some(y => y.name === me)) { J.ghost = rm.id; rm = null; say('ออกจากห้องแล้ว → หาห้องใหม่'); } } catch (e) {} } }
+      // จดห้องล่าสุด → ห้องหายไปตอนยังเปิดรออยู่ + เราไม่ได้กดออกเอง = โดนเตะ → รอก่อนแล้วไม่กลับห้องนั้นอีก
+      if (rm) J.last = { id: rm.id, state: rm.state, owner: rm.owner };
+      else if (J.last) {
+        if (J.last.state === 'open' && now - J.selfLeaveAt > 6000) { J.kickUntil = now + (Number(cfg.kickWait) || 10) * 1000; J.kickBl.set(J.last.id, now); say(`👢 โดน ${J.last.owner || 'หัวห้อง'} เตะออก → รอ ${Number(cfg.kickWait) || 10} วิ แล้วหาห้องอื่น (ไม่กลับห้องนี้)`); }
+        J.last = null;
+      }
       if (rm) {
-        if (!mis().includes(Number(rm.mission))) { if (now - J.at > 3000) { J.at = now; net.send({ t: 'mLeave' }); say('ห้องนี้ไม่ใช่เนเมซิส → ออก'); } return; }
+        // บอทเราอีกตัวอยู่ห้องเดียวกัน → ตัวที่นั่งหลังออกไปหาห้องอื่น (ไม่แย่งแร่กันเอง)
+        if (rm.state === 'open' && hasMate(rm)) { const ms = mates(), ps = rm.players || [], myI = ps.findIndex(x => x.name === me), mI = ps.findIndex(x => ms.includes(String(x.name || '').toLowerCase())); if (myI > mI && now - J.at > 3000) { J.at = now; J.bl.set(rm.id, now); leave(); say(`บอทเรา (${ps[mI]?.name}) อยู่ห้องนี้แล้ว → ออกไปหาห้องอื่น`); return; } }
+        if (!mis().includes(Number(rm.mission))) { if (now - J.at > 3000) { J.at = now; leave(); say('ห้องนี้ไม่ใช่เนเมซิส → ออก'); } return; }
         if (!J.joinedAt) J.joinedAt = now;
         const seat = rm.players?.find(x => x.name === me);
         if (rm.state === 'open' && rm.players?.[0]?.name === me) {   // คนอื่นออกหมด เหลือเราเป็นเจ้าของ → ออกไปหาห้องใหม่
-          if (now - J.at > 3000) { J.at = now; J.bl.set(rm.id, now); net.send({ t: 'mLeave' }); say('กลายเป็นเจ้าของห้อง → ออกไปหาห้องใหม่'); }
+          if (now - J.at > 3000) { J.at = now; J.bl.set(rm.id, now); leave(); say('กลายเป็นเจ้าของห้อง → ออกไปหาห้องใหม่'); }
           return;
         }
         if (rm.state === 'open' && seat && !seat.ready && now - J.at > 3000) { J.at = now; net.send({ t: 'mReady', on: true }); say('เข้าห้องแล้ว → กดพร้อม'); return; }
@@ -1389,6 +1403,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         return;
       }
       J.joinedAt = 0;
+      if (now < J.kickUntil) { say(`👢 โดนเตะ → รออีก ${Math.ceil((J.kickUntil - now) / 1000)} วิ ค่อยหาห้องใหม่`); return; }
       // ต้องเดินไปถึงแพนด้าแดงก่อน แล้วเปิดบอร์ดภารกิจ กดเลือกห้อง + กดเข้าร่วม เหมือนคนเล่น
       const pd = panda();
       if (pd && pd.d > J.near + 0.8) { J.boardAt = 0; if (!(W.start && now - W.start > 60000)) return; }   // ยังเดินไม่ถึง (เกิน 60 วิค่อยลองจากตรงนี้)
@@ -1415,7 +1430,8 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       if (now - J.at < J.every) return; J.at = now;
       let r; try { r = await net.request({ t: 'mList' }, ['mList']); } catch (e) { say('ดูรายการห้องไม่ได้: ' + (e?.message || e)); return; }
       for (const [id, t] of J.bl) if (now - t > 120000) J.bl.delete(id);
-      const rooms = (r?.rooms || []).filter(x => mis().includes(Number(x.mission)) && !x.priv && !x.locked && x.state === 'open' && (x.players?.length || 0) >= 1 && x.players.length < (x.cap || 12) && !J.bl.has(x.id))
+      for (const [id, t] of J.kickBl) if (now - t > 180000) J.kickBl.delete(id);   // ห้องที่เตะเรา งดกลับ 3 นาที
+      const rooms = (r?.rooms || []).filter(x => mis().includes(Number(x.mission)) && !x.priv && !x.locked && x.state === 'open' && (x.players?.length || 0) >= 1 && x.players.length < (x.cap || 12) && !J.bl.has(x.id) && !J.kickBl.has(x.id) && !hasMate(x))
         .sort((a, b) => b.players.length - a.players.length);
       if (!rooms.length) { say('ยังไม่มีห้องเนเมซิสในบอร์ด… รอดูใหม่'); return; }
       const x = rooms[0];
@@ -1449,6 +1465,10 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
         ด่าน: <select id="tn-mis"><option value="947">947 เนเมซิส</option><option value="2947">2947 บอสกิลด์ 7</option></select><br>
         เชิญ (คั่นด้วย ,): <input id="tn-team" style="width:100%;box-sizing:border-box" placeholder="ชื่อตุ่น, ชื่อแกะ">
       </div>
+      <div id="tn-join-box" style="margin:2px 0 4px 8px">
+        บอทตัวอื่นของเรา (ไม่จอยห้องเดียวกัน): <input id="tn-mates" style="width:100%;box-sizing:border-box" placeholder="ชื่อตัวอื่น คั่นด้วย ,">
+        โดนเตะแล้วรอ <input id="tn-kickw" type="number" style="width:40px"> วิ
+      </div>
       <div id="tn-mem-box" style="margin:2px 0 4px 8px">รับเชิญจาก: <input id="tn-host" style="width:100%;box-sizing:border-box" placeholder="ว่าง = รับทุกคน"></div>
       <label style="display:block">ในด่าน: <select id="tf-mode"><option value="follow">เดินตาม</option><option value="stay">ยืนอยู่กับที่</option></select></label>
       <label style="display:block">ตามใคร<br>
@@ -1471,10 +1491,13 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
   mount(); setInterval(mount, 3000);
   const goBtn = box.querySelector('#tf-go'), lead = box.querySelector('#tf-lead'), wingCb = box.querySelector('#tf-wing');
   { const lb = box.querySelector('#tn-lobby'), ms2 = box.querySelector('#tn-mis'), tm = box.querySelector('#tn-team'), hs = box.querySelector('#tn-host');
-    const sync = () => { box.querySelector('#tn-lead-box').style.display = cfg.lobby === 'leader' ? '' : 'none'; box.querySelector('#tn-mem-box').style.display = cfg.lobby === 'member' ? '' : 'none'; };
+    const sync = () => { box.querySelector('#tn-join-box').style.display = cfg.lobby === 'join' ? '' : 'none'; box.querySelector('#tn-lead-box').style.display = cfg.lobby === 'leader' ? '' : 'none'; box.querySelector('#tn-mem-box').style.display = cfg.lobby === 'member' ? '' : 'none'; };
     lb.value = cfg.lobby; ms2.value = cfg.mis; tm.value = cfg.team; hs.value = cfg.host; sync();
     lb.addEventListener('change', () => { cfg.lobby = lb.value; ls('lobby', cfg.lobby); sync(); });
     ms2.addEventListener('change', () => { cfg.mis = ms2.value; ls('mis', cfg.mis); });
+    { const mt = box.querySelector('#tn-mates'), kw = box.querySelector('#tn-kickw'); mt.value = cfg.mates; kw.value = cfg.kickWait;
+      mt.addEventListener('input', () => { cfg.mates = mt.value; ls('mates', mt.value); }); mt.addEventListener('keydown', e => e.stopPropagation(), true);
+      kw.addEventListener('change', () => { cfg.kickWait = Math.max(0, +kw.value || 0); ls('kickWait', String(cfg.kickWait)); }); kw.addEventListener('keydown', e => e.stopPropagation(), true); }
     for (const [el, k] of [[tm, 'team'], [hs, 'host']]) { el.addEventListener('input', () => { cfg[k] = el.value; ls(k, el.value); }); el.addEventListener('keydown', e => e.stopPropagation(), true); }
   }
   const modeSel = box.querySelector('#tf-mode'); modeSel.value = cfg.mode; modeSel.addEventListener('change', () => { cfg.mode = modeSel.value; ls('mode', cfg.mode); fw.anchor = null; stopWalk(); });
@@ -1517,7 +1540,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     box.querySelector('#tf-pm').textContent = potMsg;
     box.querySelector('#tf-n').textContent = `ด่าน ${st.runs} · ฮีล ${st.heals || 0} · บัฟ ${st.buffs || 0}`;
     const cl = G()?.char?.cls; const CN = { sheep: '🐑 แกะ', mole: '🐹 ตุ่น', chameleon: '🦎 กิ้งก่า' };
-    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?');
+    box.querySelector('#tf-title').textContent = 'เนเมซิส · ' + (CN[cl] || cl || '?') + ' · v0.45';
   }
   setInterval(draw, 700); draw();
 
