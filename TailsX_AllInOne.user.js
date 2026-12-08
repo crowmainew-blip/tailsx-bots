@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX บอทรวม (All-in-One)
 // @namespace    tailsx-aio
-// @version      4.36
+// @version      4.37
 // @description  บอทรวมทุกด่านในกล่องเดียว: 1/5 · 4/2 · 8/2 · พาเวล · 13/6 · 15/6 · กล่อง · ลัคกี้ · ดึงของ · บันทึก + ระบบเดินข้ามแมพ
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -13,7 +13,7 @@
 window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');if(!w||!w.isConnected){w=document.createElement('div');w.id='tx-bot-layer';w.className='gp-ring';w.style.cssText='display:contents;pointer-events:auto';document.body.appendChild(w)}return w});
   'use strict';
   if (window.__aioBot) return; window.__aioBot = 1;
-  const VERSION = '4.36';
+  const VERSION = '4.37';
   const MODS = [];
   // =====================================================================
   //  ส่วนกลาง (ใช้ร่วมกันทุกโมดูล) — แก้ให้น้อยที่สุด เพราะพังแล้วกระทบทุกด่าน
@@ -1922,7 +1922,8 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
     // ของสำคัญที่ใส่ให้ก่อน (ลำดับในรายการ = ลำดับที่กดก่อน)
     const DEF_WANT = ['m_spm7', 'm_bro8', 'm_bug63'];
     let ctx = null, active = false, q = '';
-    const LT = { cur: null, log: [], got: 0, lost: 0, lead: 900, gap: 90, span: 20000 };
+    // จังหวะเดียวกับเนเมซิส 0.50: กดตอนหน้าเก็บของเปิดพอดี (ช่องหน้าเริ่มก่อน 0.15 วิ) · รัวทุก 60ms (ช่องหน้า 40ms)
+    const LT = { cur: null, log: [], got: 0, lost: 0, lead: 0, frontLead: 150, gap: 60, span: 20000 };
     const cfg = () => ctx?.cfg || {};
     const want = () => Array.isArray(cfg().want) ? cfg().want : DEF_WANT;
     const items = () => C.G()?.world?.items || {};
@@ -1942,7 +1943,7 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
       if (!job.q.length) { job.done = true; return; }
       if (!job.pend && Date.now() >= (job.pauseUntil || 0)) { job.pend = { slot: job.q[0], at: Date.now() }; send({ t: 'lootPick', id: job.id, slot: job.q[0] }); }
       const late = Date.now() - (job.t0 + job.open) > 1200;
-      setTimeout(() => fire(job), late ? 200 : LT.gap);
+      setTimeout(() => fire(job), late ? 120 : (job.gap || LT.gap));
     }
     (function hook() {
       const H = window.__12t?.netHandlers, n = net();
@@ -1964,9 +1965,11 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
             if (!slots.length) say('🎁 จบด่าน · ไม่มีของที่ตั้งไว้รอบนี้');
             else {
               if (!hasFree()) say('⚠️ กระเป๋าเต็ม ดึงของไม่ได้!');
-              const open = ((m.ok === false || m.win === false ? 5 : 7) + (Number(L.delay) || 0)) * 1000, wait = Math.max(0, open - LT.lead);
+              const open = ((m.ok ? 7 : 5) + (Number(L.delay) || 0)) * 1000;
               const q = []; for (const x of pick) for (let k = 0; k < x.n && q.length < max; k++) q.push(x.slot);
-              const job = LT.cur = { id: L.id, slots, q, tries: {}, pend: null, ids: pick.slice(0, max).map(x => x.id), res: {}, n: 0, done: false, t0: Date.now(), open, until: Date.now() + wait + LT.span, rows: Array.isArray(m.rows) ? m.rows.length : 5 };
+              const front = Math.min(...q) <= 1; // ของอยู่ช่องหน้า = คนแย่งเยอะ → เริ่มก่อนนิดนึงแล้วรัวถี่ขึ้น
+              const wait = Math.max(0, open - (front ? LT.frontLead : LT.lead) + Math.random() * 30);
+              const job = LT.cur = { id: L.id, slots, q, tries: {}, pend: null, ids: pick.slice(0, max).map(x => x.id), res: {}, n: 0, done: false, t0: Date.now(), open, gap: front ? 40 : LT.gap, until: Date.now() + wait + LT.span, rows: Array.isArray(m.rows) ? m.rows.length : 5 };
               setTimeout(() => fire(job), wait);
               say('🎁 เจอ ' + job.ids.map(nm).join(', ') + ' → รอ ' + (wait / 1000).toFixed(1) + ' วิ แล้วกด');
             }
@@ -1981,9 +1984,9 @@ window.__txL=window.__txL||(()=>{let w=document.getElementById('tx-bot-layer');i
           if (j && m && m.id === j.id && j.slots.includes(m.slot) && m.result != null && m.result !== 1) {
             j.res[m.slot] = m.result; j.pend = null;
             const id = j.ids[j.slots.indexOf(m.slot)], qi = j.q.indexOf(m.slot);
-            if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); if (ctx) { ctx.st.got = (ctx.st.got || 0) + 1; ctx.save(); } j.pauseUntil = Date.now() + 500 * Math.min(5, j.rows || 5) + 120; say('✅ ได้ ' + nm(id)); }
-            else { j.tries[m.slot] = (j.tries[m.slot] || 0) + 1; if (j.tries[m.slot] >= 3) { j.q = j.q.filter(s => s !== m.slot); LT.lost++; if (ctx) { ctx.st.lost = (ctx.st.lost || 0) + 1; ctx.save(); } say('😢 ' + nm(id) + ' ไม่ได้'); } else j.pauseUntil = Date.now() + 300; }
-            if (!j.q.length) j.done = true;
+            if (m.result === 2) { LT.got++; if (qi >= 0) j.q.splice(qi, 1); if (ctx) { ctx.st.got = (ctx.st.got || 0) + 1; ctx.save(); } j.pauseUntil = Date.now() + 600; j.gap = 120; say('✅ ได้ ' + nm(id)); } // ได้แล้ว: เว้น 0.6 วิ แล้วยิงชิ้นถัดไปทุก 0.12 วิ
+            else { j.q = j.q.filter(s => s !== m.slot); j.pauseUntil = 0; LT.lost++; if (ctx) { ctx.st.lost = (ctx.st.lost || 0) + 1; ctx.save(); } say('😢 ' + nm(id) + ' โดนแย่ง'); } // โดนแย่ง = ช่องนั้นหมด → ข้ามไปช่องถัดไปทันที
+            if (!j.q.length) j.done = true; else if (m.result !== 2) setTimeout(() => fire(j), 0);
           }
         } catch (e) {}
         return oPick?.apply(this, arguments);
