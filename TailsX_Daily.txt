@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TailsX รายวัน (เช็คอิน · ออนไลน์ · แลกจิล · มินิเกม)
 // @namespace    tailsx-daily
-// @version      1.1
+// @version      1.2
 // @description  ทำเองวันละรอบ: เช็คอินรายวัน → รับรางวัลออนไลน์ → แลกเหรียญออนไลน์เป็น +100 Jil แล้วกดใช้ → จับคู่การ์ด 3 ตา → ตีตุ่นมูโปะ 3 ตา · ทำตอนอยู่ในเมือง พักบอทหลักให้ระหว่างทำ แล้วเปิดกลับ
 // @match        https://play.tailsxlab.com/*
 // @grant        none
@@ -86,7 +86,7 @@
     if (!pl || pl.kind === 'mission' || pl.ready === false) return false;
     if (g.room) return false;
     if ((g.me?.hp ?? 1) <= 0) return false;
-    if (window.__txMailRun) return false; // ระบบจดหมายของ Hub กำลังทำงาน
+    if (window.__txMailSt?.busy || window.__txTaskSt?.busy) return false; // Hub กำลังเดินส่งจดหมาย/ทำงานสั่งอยู่ (เดิมเช็ค __txMailRun ซึ่งมีตลอดเวลาที่ใช้ Hub → ไม่เคยทำงาน)
     return true;
   };
 
